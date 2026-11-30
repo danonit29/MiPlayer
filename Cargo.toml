@@ -4,6 +4,7 @@ members = [
     "src/rust/vlcrs-macros",
     "src/rust/vlcrs-messages",
     "src/rust/vlcrs-utils",
+    "src/rust/miplayer-core",
     "modules/logger/telegraf-rs/"
 ]
 resolver = "2"

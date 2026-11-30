@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="MiPlayer.UI/MiPlayer.UI.csproj" />
+  <Project Path="MiPlayer.UI.Tests/MiPlayer.UI.Tests.csproj" />
+</Solution>

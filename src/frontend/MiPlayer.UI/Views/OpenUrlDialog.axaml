@@ -1,0 +1,52 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="MiPlayer.UI.Views.OpenUrlDialog"
+        Title="Mở Luồng Mạng (Network Stream)"
+        Width="520"
+        Height="210"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        Background="#171923"
+        Foreground="#F1F5F9"
+        ExtendClientAreaToDecorationsHint="False">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="20">
+    <StackPanel Grid.Row="0" Spacing="6">
+      <TextBlock Text="Nhập URL luồng video/audio hoặc liên kết IPTV / HLS (.m3u8)"
+                 FontSize="14" FontWeight="SemiBold" Foreground="#F8FAFC"/>
+      <TextBlock Text="Hỗ trợ HTTP, HTTPS, RTSP, RTMP, HLS, UDP..."
+                 FontSize="12" Foreground="#94A3B8"/>
+    </StackPanel>
+
+    <TextBox Grid.Row="1"
+             x:Name="UrlTextBox"
+             Watermark="https://example.com/stream.m3u8"
+             VerticalAlignment="Center"
+             FontSize="13"
+             Padding="10,8"
+             CornerRadius="6"
+             Background="#0F1117"
+             BorderBrush="#334155"
+             Foreground="#F8FAFC"/>
+
+    <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+      <Button Content="Hủy"
+              Width="90"
+              HorizontalContentAlignment="Center"
+              Click="OnCancelClick"
+              Background="#272A36"
+              Foreground="#E2E8F0"
+              CornerRadius="6"
+              Padding="12,8"/>
+      <Button Content="Phát Ngay"
+              Width="110"
+              HorizontalContentAlignment="Center"
+              Click="OnConfirmClick"
+              IsDefault="True"
+              Background="#3B82F6"
+              Foreground="White"
+              FontWeight="SemiBold"
+              CornerRadius="6"
+              Padding="12,8"/>
+    </StackPanel>
+  </Grid>
+</Window>
