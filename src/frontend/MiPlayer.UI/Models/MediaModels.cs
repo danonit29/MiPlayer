@@ -60,6 +60,30 @@ public sealed class RecentMediaDto
 
     [JsonPropertyName("last_played_epoch")]
     public ulong LastPlayedEpoch { get; set; }
+
+    [JsonIgnore]
+    public string DurationDisplay => DurationMs > 0
+        ? TimeSpan.FromMilliseconds(DurationMs).ToString(DurationMs >= 3600_000 ? @"hh\:mm\:ss" : @"mm\:ss")
+        : "Media";
+
+    [JsonIgnore]
+    public string DirectoryDisplay
+    {
+        get
+        {
+            if (global::System.Uri.TryCreate(Uri, UriKind.Absolute, out var u) && !u.IsFile)
+                return u.Host;
+            return Path.GetDirectoryName(Uri) ?? string.Empty;
+        }
+    }
+
+    [JsonIgnore]
+    public double ProgressPercent => DurationMs > 0 && LastPositionMs > 0
+        ? Math.Clamp(LastPositionMs * 100.0 / DurationMs, 0.0, 100.0)
+        : 0.0;
+
+    [JsonIgnore]
+    public bool HasProgress => DurationMs > 0 && LastPositionMs > 0;
 }
 
 public sealed class TrackInfoDto

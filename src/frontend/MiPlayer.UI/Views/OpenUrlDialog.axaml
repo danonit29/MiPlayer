@@ -3,18 +3,18 @@
         x:Class="MiPlayer.UI.Views.OpenUrlDialog"
         Title="Mở Luồng Mạng (Network Stream)"
         Width="520"
-        Height="210"
+        Height="215"
         CanResize="False"
         WindowStartupLocation="CenterOwner"
-        Background="#171923"
-        Foreground="#F1F5F9"
+        Background="#0B0B0F"
+        Foreground="#F5F7FA"
         ExtendClientAreaToDecorationsHint="False">
-  <Grid RowDefinitions="Auto,*,Auto" Margin="20">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="22">
     <StackPanel Grid.Row="0" Spacing="6">
       <TextBlock Text="Nhập URL luồng video/audio hoặc liên kết IPTV / HLS (.m3u8)"
-                 FontSize="14" FontWeight="SemiBold" Foreground="#F8FAFC"/>
+                 FontSize="14" FontWeight="SemiBold" Foreground="#F5F7FA"/>
       <TextBlock Text="Hỗ trợ HTTP, HTTPS, RTSP, RTMP, HLS, UDP..."
-                 FontSize="12" Foreground="#94A3B8"/>
+                 FontSize="12" Foreground="#A7B0C0"/>
     </StackPanel>
 
     <TextBox Grid.Row="1"
@@ -22,31 +22,33 @@
              Watermark="https://example.com/stream.m3u8"
              VerticalAlignment="Center"
              FontSize="13"
-             Padding="10,8"
-             CornerRadius="6"
-             Background="#0F1117"
-             BorderBrush="#334155"
-             Foreground="#F8FAFC"/>
+             Padding="12,10"
+             CornerRadius="8"
+             Background="#11131A"
+             BorderBrush="#2A3040"
+             Foreground="#F5F7FA"/>
 
     <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
       <Button Content="Hủy"
-              Width="90"
+              Width="92"
               HorizontalContentAlignment="Center"
               Click="OnCancelClick"
-              Background="#272A36"
-              Foreground="#E2E8F0"
-              CornerRadius="6"
-              Padding="12,8"/>
+              Background="#1B1F2B"
+              BorderBrush="#2A3040"
+              BorderThickness="1"
+              Foreground="#F5F7FA"
+              CornerRadius="8"
+              Padding="12,9"/>
       <Button Content="Phát Ngay"
-              Width="110"
+              Width="116"
               HorizontalContentAlignment="Center"
               Click="OnConfirmClick"
               IsDefault="True"
-              Background="#3B82F6"
+              Background="#E53935"
               Foreground="White"
               FontWeight="SemiBold"
-              CornerRadius="6"
-              Padding="12,8"/>
+              CornerRadius="8"
+              Padding="12,9"/>
     </StackPanel>
   </Grid>
 </Window>

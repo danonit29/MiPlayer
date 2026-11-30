@@ -6,84 +6,135 @@
         x:Class="MiPlayer.UI.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="{Binding WindowTitle}"
-        Width="1200"
-        Height="740"
+        Width="1220"
+        Height="750"
         MinWidth="860"
         MinHeight="560"
         WindowStartupLocation="CenterScreen"
         Topmost="{Binding IsAlwaysOnTop}"
-        Background="#0C0E14"
-        Foreground="#F1F5F9"
+        Background="#0B0B0F"
+        Foreground="#F5F7FA"
         DragDrop.AllowDrop="True">
 
   <Window.Styles>
-    <Style Selector="Button.ToolbarBtn">
-      <Setter Property="Background" Value="#1E2330"/>
-      <Setter Property="Foreground" Value="#E2E8F0"/>
-      <Setter Property="CornerRadius" Value="6"/>
-      <Setter Property="Padding" Value="10,5"/>
+    <Style Selector="Button.PrimaryRedBtn">
+      <Setter Property="Background" Value="#E53935"/>
+      <Setter Property="Foreground" Value="#FFFFFF"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Padding" Value="12,6"/>
       <Setter Property="FontSize" Value="12"/>
-      <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="BorderBrush" Value="#2D3548"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="BorderThickness" Value="0"/>
     </Style>
-    <Style Selector="Button.ToolbarBtn:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#2B3245"/>
+    <Style Selector="Button.PrimaryRedBtn:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#F04A45"/>
     </Style>
-    <Style Selector="Button.IconBtn">
-      <Setter Property="Background" Value="Transparent"/>
+    <Style Selector="Button.PrimaryRedBtn:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="#C62828"/>
+    </Style>
+
+    <Style Selector="Button.ToolbarBtn">
+      <Setter Property="Background" Value="#181B26"/>
       <Setter Property="Foreground" Value="#E2E8F0"/>
       <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Padding" Value="10,6"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="BorderBrush" Value="#2A3040"/>
+    </Style>
+    <Style Selector="Button.ToolbarBtn:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#222736"/>
+      <Setter Property="BorderBrush" Value="#44E53935"/>
+    </Style>
+
+    <Style Selector="Button.GhostBtn">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="#A7B0C0"/>
+      <Setter Property="CornerRadius" Value="8"/>
       <Setter Property="Padding" Value="9,6"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="BorderBrush" Value="#222634"/>
+    </Style>
+    <Style Selector="Button.GhostBtn:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#1B1F2B"/>
+      <Setter Property="Foreground" Value="#F5F7FA"/>
+    </Style>
+
+    <Style Selector="Button.IconBtn">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="#F5F7FA"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Padding" Value="8,6"/>
       <Setter Property="FontSize" Value="14"/>
     </Style>
     <Style Selector="Button.IconBtn:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#252B3B"/>
+      <Setter Property="Background" Value="#222736"/>
+    </Style>
+
+    <Style Selector="Button.PlayRedCircle">
+      <Setter Property="Background" Value="#E53935"/>
+      <Setter Property="Foreground" Value="#FFFFFF"/>
+      <Setter Property="CornerRadius" Value="22"/>
+    </Style>
+    <Style Selector="Button.PlayRedCircle:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#F04A45"/>
+    </Style>
+    <Style Selector="Button.PlayRedCircle:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="#C62828"/>
     </Style>
   </Window.Styles>
 
   <Grid RowDefinitions="Auto,*,Auto">
-    <!-- ROW 0: TOP TOOLBAR (Hidden in Fullscreen) -->
+    <!-- ROW 0: TOP APP BAR (Hidden in Fullscreen) -->
     <Border Grid.Row="0"
             IsVisible="{Binding !IsFullscreen}"
-            Background="#131620"
-            BorderBrush="#222736"
+            Background="#11131A"
+            BorderBrush="#202534"
             BorderThickness="0,0,0,1"
-            Padding="14,8">
+            Padding="14,9">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-        <!-- Brand + Active File Title -->
-        <Grid Grid.Column="0" ColumnDefinitions="Auto,Auto,Auto,Auto,*" ColumnSpacing="8" VerticalAlignment="Center">
-          <Border Grid.Column="0" Width="28" Height="28" CornerRadius="7" Background="#2563EB">
-            <PathIcon Data="M8 5v14l11-7z" Width="12" Height="12" Foreground="White" Margin="2,0,0,0"/>
+        <!-- Brand + Hybrid Pill + Active Media -->
+        <Grid Grid.Column="0" ColumnDefinitions="Auto,Auto,Auto,Auto,*" ColumnSpacing="9" VerticalAlignment="Center">
+          <Border Grid.Column="0" Width="30" Height="30" CornerRadius="8" Background="#E53935">
+            <PathIcon Data="M8 5v14l11-7z" Width="13" Height="13" Foreground="White" Margin="2,0,0,0"/>
           </Border>
-          <TextBlock Grid.Column="1" Text="MiPlayer" FontSize="15" FontWeight="Bold" Foreground="#F8FAFC" VerticalAlignment="Center"/>
-          <Border Grid.Column="2" Background="#1E293B" BorderBrush="#334155" BorderThickness="1" CornerRadius="5" Padding="7,2" VerticalAlignment="Center">
-            <TextBlock Text="{Binding EngineBadge}" FontSize="11" Foreground="#93C5FD"/>
+          <TextBlock Grid.Column="1" Text="MiPlayer" FontSize="16" FontWeight="Bold" Foreground="#F5F7FA" VerticalAlignment="Center"/>
+          <Border Grid.Column="2" Background="#1A1D29" BorderBrush="#33E53935" BorderThickness="1"
+                  CornerRadius="12" Padding="9,3" VerticalAlignment="Center">
+            <TextBlock Text="{Binding EngineBadge}" FontSize="11" Foreground="#FCA5A5"/>
           </Border>
-          <TextBlock Grid.Column="3" Text="•" Foreground="#475569" VerticalAlignment="Center" IsVisible="{Binding HasActiveMedia}"/>
-          <TextBlock Grid.Column="4" Text="{Binding CurrentTitle}" FontSize="13" Foreground="#CBD5E1"
+          <TextBlock Grid.Column="3" Text="•" Foreground="#748097" VerticalAlignment="Center" IsVisible="{Binding HasActiveMedia}"/>
+          <TextBlock Grid.Column="4" Text="{Binding CurrentTitle}" FontSize="13" FontWeight="Medium" Foreground="#F5F7FA"
                      TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                      IsVisible="{Binding HasActiveMedia}"/>
         </Grid>
 
-        <!-- Action Buttons -->
+        <!-- Action Hierarchy: Primary Red -> Secondary Dark -> Tertiary Ghost -->
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-          <Button Classes="ToolbarBtn" Content="Mở File" Click="OnOpenFileClick" ToolTip.Tip="Mở file video hoặc audio (Ctrl+O)"/>
+          <Button Classes="PrimaryRedBtn" Click="OnOpenFileClick" ToolTip.Tip="Mở file video hoặc audio (Ctrl+O)">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <PathIcon Data="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"
+                        Width="13" Height="13"/>
+              <TextBlock Text="Mở File" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Button>
           <Button Classes="ToolbarBtn" Content="Stream URL" Click="OnOpenUrlClick" ToolTip.Tip="Phát link mạng HTTP/HLS/RTSP (Ctrl+U)"/>
           <Button Classes="ToolbarBtn" Content="Phụ đề" Click="OnOpenSubtitleClick" ToolTip.Tip="Nạp file phụ đề .srt / .vtt"/>
-          <Button Classes="ToolbarBtn" Content="Chụp ảnh" Command="{Binding TakeSnapshotCommand}"
+          <Button Classes="GhostBtn" Content="Chụp ảnh" Command="{Binding TakeSnapshotCommand}"
                   IsEnabled="{Binding HasVideo}" ToolTip.Tip="Chụp ảnh khung hình (Pictures\MiPlayer)"/>
-          <Button Classes="ToolbarBtn" Content="Ghim" Command="{Binding ToggleAlwaysOnTopCommand}"
+          <Button Classes="GhostBtn" Content="Ghim" Command="{Binding ToggleAlwaysOnTopCommand}"
                   ToolTip.Tip="Luôn nổi trên cửa sổ khác"/>
           <Button Classes="ToolbarBtn" Content="Danh sách" Command="{Binding ToggleSidebarCommand}"
-                  ToolTip.Tip="Đóng / Mở bảng Playlist &amp; Cài đặt"/>
+                  ToolTip.Tip="Đóng / Mở bảng Playlist &amp; Tinh chỉnh"/>
         </StackPanel>
       </Grid>
     </Border>
 
-    <!-- ROW 1: VIDEO VIEWPORT + SIDEBAR -->
+    <!-- ROW 1: MAIN VIEWPORT + RIGHT SIDEBAR -->
     <Grid Grid.Row="1" ColumnDefinitions="*,Auto">
-      <!-- Video / Empty / Audio / Error Viewport -->
-      <Grid Grid.Column="0" Background="#07080C" x:Name="ViewportContainer"
+      <!-- Viewport -->
+      <Grid Grid.Column="0" Background="#08090D" x:Name="ViewportContainer"
             PointerPressed="OnViewportPointerPressed"
             PointerMoved="OnViewportPointerMoved"
             PointerWheelChanged="OnViewportPointerWheelChanged">
@@ -94,56 +145,115 @@
                                HorizontalAlignment="Stretch"
                                VerticalAlignment="Stretch"/>
 
-        <!-- STATE 2: EMPTY / WELCOME DROP-ZONE -->
-        <Border IsVisible="{Binding IsWelcomeVisible}" Padding="32">
-          <Grid RowDefinitions="Auto,*" MaxWidth="680" HorizontalAlignment="Center" VerticalAlignment="Center" RowSpacing="24">
-            <Border Grid.Row="0" Background="#141824" BorderBrush="#262D40" BorderThickness="1"
-                    CornerRadius="16" Padding="34,28">
+        <!-- STATE 2: RED PREMIUM HERO & RECENT CARDS -->
+        <ScrollViewer IsVisible="{Binding IsWelcomeVisible}"
+                      VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled">
+          <Grid RowDefinitions="Auto,Auto" MaxWidth="740" Margin="28,24" RowSpacing="18"
+                HorizontalAlignment="Center" VerticalAlignment="Center">
+            <!-- Hero Card with Soft Red Radial Glow -->
+            <Border Grid.Row="0" CornerRadius="18" BorderBrush="#2C2F40" BorderThickness="1" Padding="28,24">
+              <Border.Background>
+                <RadialGradientBrush Center="50%,15%" GradientOrigin="50%,10%" RadiusX="75%" RadiusY="85%">
+                  <GradientStop Color="#38E53935" Offset="0"/>
+                  <GradientStop Color="#161823" Offset="0.62"/>
+                  <GradientStop Color="#11131A" Offset="1"/>
+                </RadialGradientBrush>
+              </Border.Background>
+
               <StackPanel Spacing="14" HorizontalAlignment="Center">
-                <Border Width="64" Height="64" CornerRadius="32" Background="#1D4ED8" HorizontalAlignment="Center">
-                  <TextBlock Text="▶" FontSize="26" Foreground="White"
-                             HorizontalAlignment="Center" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                <!-- Soft Red Glow Circle Icon -->
+                <Border Width="68" Height="68" CornerRadius="34" Background="#24E53935" HorizontalAlignment="Center">
+                  <Border Width="52" Height="52" CornerRadius="26" Background="#E53935" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <PathIcon Data="M8 5v14l11-7z" Width="22" Height="22" Foreground="White" Margin="3,0,0,0"/>
+                  </Border>
                 </Border>
-                <TextBlock Text="Chào mừng đến với MiPlayer" FontSize="22" FontWeight="Bold"
-                           Foreground="#F8FAFC" HorizontalAlignment="Center" TextAlignment="Center"/>
-                <TextBlock Text="Kiến trúc Hybrid: Avalonia (.NET 10) • Rust Control Plane • LibVLC Native GPU"
-                           FontSize="12" Foreground="#94A3B8" HorizontalAlignment="Center"
+
+                <TextBlock Text="Chào mừng đến với MiPlayer" FontSize="23" FontWeight="Bold"
+                           Foreground="#F5F7FA" HorizontalAlignment="Center" TextAlignment="Center"/>
+                <TextBlock Text="Trình phát đa phương tiện hiệu năng cao • Rust Control Plane • LibVLC Native GPU"
+                           FontSize="12" Foreground="#A7B0C0" HorizontalAlignment="Center"
                            TextWrapping="Wrap" TextAlignment="Center"/>
-                <TextBlock Text="Kéo thả file video (.mp4, .mkv, .avi), nhạc (.mp3, .flac), playlist (.m3u8) hoặc phụ đề (.srt) vào đây"
-                           FontSize="13" Foreground="#CBD5E1" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="520"/>
-                <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center" Margin="0,8,0,0">
-                  <Button Content="Chọn Video / Âm Thanh" Click="OnOpenFileClick"
-                          Background="#2563EB" Foreground="White" FontWeight="SemiBold"
-                          CornerRadius="8" Padding="18,10"/>
-                  <Button Content="Phát Link Mạng (URL)" Click="OnOpenUrlClick"
-                          Background="#1E293B" Foreground="#E2E8F0" BorderBrush="#334155" BorderThickness="1"
-                          CornerRadius="8" Padding="18,10"/>
+
+                <!-- Capability Pills -->
+                <WrapPanel HorizontalAlignment="Center" Orientation="Horizontal">
+                  <Border Background="#1B1F2B" BorderBrush="#2E3446" BorderThickness="1" CornerRadius="12" Padding="10,4" Margin="4">
+                    <TextBlock Text="⚡ Nhẹ &amp; nhanh" FontSize="11" Foreground="#E2E8F0"/>
+                  </Border>
+                  <Border Background="#1B1F2B" BorderBrush="#2E3446" BorderThickness="1" CornerRadius="12" Padding="10,4" Margin="4">
+                    <TextBlock Text="🎞 Đa định dạng" FontSize="11" Foreground="#E2E8F0"/>
+                  </Border>
+                  <Border Background="#1B1F2B" BorderBrush="#2E3446" BorderThickness="1" CornerRadius="12" Padding="10,4" Margin="4">
+                    <TextBlock Text="🌐 HLS / RTSP" FontSize="11" Foreground="#E2E8F0"/>
+                  </Border>
+                  <Border Background="#1B1F2B" BorderBrush="#2E3446" BorderThickness="1" CornerRadius="12" Padding="10,4" Margin="4">
+                    <TextBlock Text="🚀 Tăng tốc GPU" FontSize="11" Foreground="#E2E8F0"/>
+                  </Border>
+                </WrapPanel>
+
+                <!-- Primary & Secondary CTAs -->
+                <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center" Margin="0,4,0,2">
+                  <Button Classes="PrimaryRedBtn" Click="OnOpenFileClick" Padding="20,11" FontSize="13">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <PathIcon Data="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"
+                                Width="14" Height="14"/>
+                      <TextBlock Text="Chọn Video / Âm thanh" VerticalAlignment="Center"/>
+                    </StackPanel>
+                  </Button>
+                  <Button Classes="ToolbarBtn" Content="Phát Link Mạng (URL)" Click="OnOpenUrlClick"
+                          Padding="18,11" FontSize="13"/>
                 </StackPanel>
+
+                <!-- Dashed Drag & Drop Hint Zone -->
+                <Grid Margin="0,4,0,0" MaxWidth="520">
+                  <Rectangle Stroke="#3A4156" StrokeThickness="1" StrokeDashArray="4,3" RadiusX="10" RadiusY="10" Fill="#0F1118"/>
+                  <TextBlock Text="Hoặc kéo thả tệp video (.mp4, .mkv, .avi), nhạc (.mp3, .flac), playlist (.m3u8) hay phụ đề (.srt) vào đây"
+                             FontSize="12" Foreground="#748097" TextWrapping="Wrap" TextAlignment="Center"
+                             Margin="14,9"/>
+                </Grid>
               </StackPanel>
             </Border>
 
-            <!-- Recent Media Card -->
-            <Border Grid.Row="1" Background="#12151F" BorderBrush="#23293A" BorderThickness="1"
-                    CornerRadius="12" Padding="16" IsVisible="{Binding !IsRecentEmpty}">
+            <!-- Recent Media Cards -->
+            <Border Grid.Row="1" Background="#11131A" BorderBrush="#232838" BorderThickness="1"
+                    CornerRadius="14" Padding="16" IsVisible="{Binding !IsRecentEmpty}">
               <StackPanel Spacing="10">
-                <TextBlock Text="Đã xem gần đây (Rust Atomic Cache)" FontSize="13" FontWeight="SemiBold" Foreground="#93C5FD"/>
-                <ItemsControl ItemsSource="{Binding RecentItems}" MaxHeight="145">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Grid.Column="0" Text="Đã xem gần đây" FontSize="13" FontWeight="SemiBold" Foreground="#F5F7FA"/>
+                  <TextBlock Grid.Column="1" Text="Rust Atomic Cache" FontSize="11" Foreground="#748097" VerticalAlignment="Center"/>
+                </Grid>
+
+                <ItemsControl ItemsSource="{Binding RecentItems}" MaxHeight="170">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="models:RecentMediaDto">
                       <Button Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OpenRecentItemCommand}"
                               CommandParameter="{Binding}"
                               HorizontalAlignment="Stretch"
-                              HorizontalContentAlignment="Left"
-                              Background="#191D2B"
-                              CornerRadius="6"
-                              Padding="10,6"
-                              Margin="0,2">
-                        <Grid ColumnDefinitions="Auto,*">
-                          <TextBlock Grid.Column="0" Text="🕒" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                          <StackPanel Grid.Column="1">
-                            <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="Medium" Foreground="#E2E8F0" TextTrimming="CharacterEllipsis"/>
-                            <TextBlock Text="{Binding Uri}" FontSize="10" Foreground="#64748B" TextTrimming="CharacterEllipsis"/>
+                              HorizontalContentAlignment="Stretch"
+                              Background="#161924"
+                              BorderBrush="#252A3A"
+                              BorderThickness="1"
+                              CornerRadius="10"
+                              Padding="10,8"
+                              Margin="0,3">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                          <Border Grid.Column="0" Width="44" Height="34" CornerRadius="7" Background="#231419"
+                                  BorderBrush="#3CE53935" BorderThickness="1">
+                            <PathIcon Data="M8 5v14l11-7z" Width="13" Height="13" Foreground="#E53935" Margin="2,0,0,0"/>
+                          </Border>
+                          <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="SemiBold"
+                                       Foreground="#F5F7FA" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{Binding DirectoryDisplay}" FontSize="11" Foreground="#748097"
+                                       TextTrimming="CharacterEllipsis"/>
+                            <ProgressBar IsVisible="{Binding HasProgress}"
+                                         Minimum="0" Maximum="100" Value="{Binding ProgressPercent}"
+                                         Height="3" Foreground="#E53935" Background="#252A3A" Margin="0,2,0,0"/>
                           </StackPanel>
+                          <Border Grid.Column="2" Width="28" Height="28" CornerRadius="14" Background="#1F2433"
+                                  VerticalAlignment="Center">
+                            <PathIcon Data="M8 5v14l11-7z" Width="11" Height="11" Foreground="#F5F7FA" Margin="2,0,0,0"/>
+                          </Border>
                         </Grid>
                       </Button>
                     </DataTemplate>
@@ -152,31 +262,34 @@
               </StackPanel>
             </Border>
           </Grid>
-        </Border>
+        </ScrollViewer>
 
         <!-- STATE 3B: AUDIO-ONLY MODE -->
-        <Border IsVisible="{Binding IsAudioOnlyVisible}" Background="#0E111A">
+        <Border IsVisible="{Binding IsAudioOnlyVisible}" Background="#0B0C11">
           <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="14" MaxWidth="520">
-            <Border Width="96" Height="96" CornerRadius="48" Background="#1E293B" BorderBrush="#3B82F6" BorderThickness="2" HorizontalAlignment="Center">
-              <TextBlock Text="🎵" FontSize="38" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            <Border Width="96" Height="96" CornerRadius="48" Background="#1D1216" BorderBrush="#E53935" BorderThickness="2" HorizontalAlignment="Center">
+              <PathIcon Data="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"
+                        Width="36" Height="36" Foreground="#E53935"/>
             </Border>
-            <TextBlock Text="{Binding CurrentTitle}" FontSize="20" FontWeight="Bold" Foreground="#F8FAFC"
+            <TextBlock Text="{Binding CurrentTitle}" FontSize="20" FontWeight="Bold" Foreground="#F5F7FA"
                        TextAlignment="Center" TextWrapping="Wrap"/>
-            <TextBlock Text="{Binding StatusLabel}" FontSize="13" Foreground="#60A5FA" HorizontalAlignment="Center"/>
+            <TextBlock Text="{Binding StatusLabel}" FontSize="13" Foreground="#FF8A80" HorizontalAlignment="Center"/>
           </StackPanel>
         </Border>
 
         <!-- STATE 1: LOADING / BUFFERING OVERLAY -->
         <Border IsVisible="{Binding IsLoading}"
-                Background="#99090B10"
+                Background="#CC0B0B0F"
+                BorderBrush="#33E53935"
+                BorderThickness="1"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
                 CornerRadius="12"
                 Padding="22,16">
-          <StackPanel Spacing="10" MinWidth="200">
-            <ProgressBar IsIndeterminate="True" Height="4" Foreground="#3B82F6"/>
+          <StackPanel Spacing="10" MinWidth="210">
+            <ProgressBar IsIndeterminate="True" Height="4" Foreground="#E53935" Background="#252A3A"/>
             <TextBlock Text="{Binding StatusLabel}" FontSize="13" FontWeight="SemiBold"
-                       Foreground="#E2E8F0" HorizontalAlignment="Center"/>
+                       Foreground="#F5F7FA" HorizontalAlignment="Center"/>
           </StackPanel>
         </Border>
 
@@ -185,18 +298,20 @@
                 VerticalAlignment="Top"
                 HorizontalAlignment="Stretch"
                 Margin="16"
-                Background="#DC2626"
+                Background="#2A1215"
+                BorderBrush="#E53935"
+                BorderThickness="1"
                 CornerRadius="10"
                 Padding="14,10">
           <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
             <StackPanel Grid.Column="0" VerticalAlignment="Center">
-              <TextBlock Text="Cảnh báo / Lỗi hệ thống" FontSize="12" FontWeight="Bold" Foreground="White"/>
-              <TextBlock Text="{Binding ErrorMessage}" FontSize="12" Foreground="#FEE2E2" TextWrapping="Wrap"/>
+              <TextBlock Text="Cảnh báo / Lỗi hệ thống" FontSize="12" FontWeight="Bold" Foreground="#FCA5A5"/>
+              <TextBlock Text="{Binding ErrorMessage}" FontSize="12" Foreground="#F5F7FA" TextWrapping="Wrap"/>
             </StackPanel>
             <Button Grid.Column="1" Content="Thử lại" Command="{Binding RetryLastMediaCommand}"
-                    Background="#991B1B" Foreground="White" CornerRadius="6" Padding="10,6" VerticalAlignment="Center"/>
+                    Background="#E53935" Foreground="White" CornerRadius="6" Padding="10,6" VerticalAlignment="Center"/>
             <Button Grid.Column="2" Content="✕" Command="{Binding DismissErrorCommand}"
-                    Background="Transparent" Foreground="White" Padding="8,6" VerticalAlignment="Center"/>
+                    Background="Transparent" Foreground="#FCA5A5" Padding="8,6" VerticalAlignment="Center"/>
           </Grid>
         </Border>
 
@@ -205,42 +320,75 @@
                 HorizontalAlignment="Right"
                 VerticalAlignment="Top"
                 Margin="18"
-                Background="#CC11141C"
-                BorderBrush="#44FFFFFF"
+                Background="#E011131A"
+                BorderBrush="#55E53935"
                 BorderThickness="1"
                 CornerRadius="8"
                 Padding="14,8"
                 IsHitTestVisible="False">
-          <TextBlock Text="{Binding OsdMessage}" FontSize="13" FontWeight="SemiBold" Foreground="#F8FAFC"/>
+          <TextBlock Text="{Binding OsdMessage}" FontSize="13" FontWeight="SemiBold" Foreground="#F5F7FA"/>
         </Border>
       </Grid>
 
-      <!-- SIDEBAR: PLAYLIST & CONTROLS -->
+      <!-- RIGHT SIDEBAR: NOW PLAYING + PLAYLIST + TUNING -->
       <Border Grid.Column="1"
-              Width="310"
+              Width="315"
               IsVisible="{Binding IsSidebarOpen}"
-              Background="#11141E"
-              BorderBrush="#222736"
+              Background="#11131A"
+              BorderBrush="#202534"
               BorderThickness="1,0,0,0">
-        <TabControl Padding="10">
+        <TabControl Padding="12,8">
           <!-- TAB 1: PLAYLIST -->
           <TabItem Header="Danh sách phát" FontSize="13">
-            <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10" Margin="0,8,0,0">
+            <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10" Margin="0,8,0,0">
+              <!-- Now Playing Mini Card -->
+              <Border Grid.Row="0"
+                      IsVisible="{Binding HasActiveMedia}"
+                      Background="#1D1216"
+                      BorderBrush="#44E53935"
+                      BorderThickness="1"
+                      CornerRadius="10"
+                      Padding="10,8">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                  <Border Grid.Column="0" Width="32" Height="32" CornerRadius="7" Background="#E53935">
+                    <PathIcon Data="M8 5v14l11-7z" Width="12" Height="12" Foreground="White" Margin="2,0,0,0"/>
+                  </Border>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                    <TextBlock Text="ĐANG PHÁT" FontSize="9" FontWeight="Bold" Foreground="#FF8A80"/>
+                    <TextBlock Text="{Binding CurrentTitle}" FontSize="12" FontWeight="SemiBold"
+                               Foreground="#F5F7FA" TextTrimming="CharacterEllipsis"/>
+                  </StackPanel>
+                  <TextBlock Grid.Column="2" Text="{Binding ResolutionBadge}" FontSize="10"
+                             Foreground="#A7B0C0" VerticalAlignment="Center"/>
+                </Grid>
+              </Border>
+
               <!-- Toolbar -->
-              <Grid Grid.Row="0" ColumnDefinitions="*,*,Auto" ColumnSpacing="6">
-                <Button Grid.Column="0" Classes="ToolbarBtn" Content="+ Thêm" Click="OnAddToPlaylistClick" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
-                <Button Grid.Column="1" Classes="ToolbarBtn" Content="+ M3U" Click="OnOpenFileClick" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
-                <Button Grid.Column="2" Classes="ToolbarBtn" Command="{Binding ClearPlaylistCommand}" ToolTip.Tip="Xóa danh sách" Padding="9,6">
+              <Grid Grid.Row="1" ColumnDefinitions="*,*,Auto" ColumnSpacing="6">
+                <Button Grid.Column="0" Classes="ToolbarBtn" Content="+ Thêm" Click="OnAddToPlaylistClick"
+                        BorderBrush="#44E53935" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
+                <Button Grid.Column="1" Classes="ToolbarBtn" Content="+ M3U" Click="OnOpenFileClick"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
+                <Button Grid.Column="2" Classes="ToolbarBtn" Command="{Binding ClearPlaylistCommand}"
+                        ToolTip.Tip="Xóa danh sách" Padding="9,6">
                   <PathIcon Data="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z" Width="13" Height="13"/>
                 </Button>
               </Grid>
 
-              <!-- List -->
-              <Grid Grid.Row="1">
-                <TextBlock Text="Danh sách phát đang trống.&#x0a;Nhấn '+ Thêm' hoặc kéo file vào."
-                           IsVisible="{Binding IsPlaylistEmpty}"
-                           Foreground="#64748B" FontSize="12" TextAlignment="Center"
-                           VerticalAlignment="Center" HorizontalAlignment="Center" TextWrapping="Wrap"/>
+              <!-- List or Rich Empty State -->
+              <Grid Grid.Row="2">
+                <StackPanel IsVisible="{Binding IsPlaylistEmpty}"
+                            VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="10" MaxWidth="220">
+                  <Border Width="54" Height="54" CornerRadius="27" Background="#191B26" BorderBrush="#2A3040" BorderThickness="1"
+                          HorizontalAlignment="Center">
+                    <PathIcon Data="M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z"
+                              Width="22" Height="22" Foreground="#748097"/>
+                  </Border>
+                  <TextBlock Text="Danh sách phát trống" FontSize="13" FontWeight="SemiBold"
+                             Foreground="#F5F7FA" HorizontalAlignment="Center"/>
+                  <TextBlock Text="Nhấn '+ Thêm' hoặc kéo thả tệp media / .m3u8 vào đây."
+                             Foreground="#748097" FontSize="11" TextAlignment="Center" TextWrapping="Wrap"/>
+                </StackPanel>
 
                 <ListBox ItemsSource="{Binding PlaylistItems}"
                          IsVisible="{Binding !IsPlaylistEmpty}"
@@ -249,27 +397,34 @@
                          DoubleTapped="OnPlaylistDoubleTapped">
                   <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="models:PlaylistItemDto">
-                      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" Margin="2,4">
-                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
-                          <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="Medium"
-                                     Foreground="#E2E8F0" TextTrimming="CharacterEllipsis"/>
-                          <TextBlock Text="{Binding DurationDisplay}" FontSize="11" Foreground="#94A3B8"/>
-                        </StackPanel>
-                        <TextBlock Grid.Column="1" Text="▶" IsVisible="{Binding IsCurrent}"
-                                   Foreground="#3B82F6" VerticalAlignment="Center" FontSize="11"/>
-                        <Button Grid.Column="2" Content="✕" FontSize="10" Padding="5,2"
-                                Background="Transparent" Foreground="#64748B"
-                                Command="{Binding $parent[ListBox].((vm:MainWindowViewModel)DataContext).RemovePlaylistItemCommand}"
-                                CommandParameter="{Binding}"
-                                ToolTip.Tip="Xóa khỏi danh sách"/>
-                      </Grid>
+                      <Border CornerRadius="8" Padding="8,6" Margin="0,2"
+                              Background="#161924"
+                              BorderThickness="1"
+                              BorderBrush="#232838">
+                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+                          <Border Grid.Column="0" Width="3" Height="24" CornerRadius="2"
+                                  Background="#E53935" IsVisible="{Binding IsCurrent}" VerticalAlignment="Center"/>
+                          <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                            <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="Medium"
+                                       Foreground="#F5F7FA" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{Binding DurationDisplay}" FontSize="11" Foreground="#A7B0C0"/>
+                          </StackPanel>
+                          <PathIcon Grid.Column="2" Data="M8 5v14l11-7z" Width="11" Height="11"
+                                    Foreground="#E53935" IsVisible="{Binding IsCurrent}" VerticalAlignment="Center"/>
+                          <Button Grid.Column="3" Content="✕" FontSize="10" Padding="5,2"
+                                  Background="Transparent" Foreground="#748097"
+                                  Command="{Binding $parent[ListBox].((vm:MainWindowViewModel)DataContext).RemovePlaylistItemCommand}"
+                                  CommandParameter="{Binding}"
+                                  ToolTip.Tip="Xóa khỏi danh sách"/>
+                        </Grid>
+                      </Border>
                     </DataTemplate>
                   </ListBox.ItemTemplate>
                 </ListBox>
               </Grid>
 
               <!-- Repeat & Shuffle -->
-              <Grid Grid.Row="2" ColumnDefinitions="*,*" ColumnSpacing="8">
+              <Grid Grid.Row="3" ColumnDefinitions="*,*" ColumnSpacing="8">
                 <Button Grid.Column="0" Classes="ToolbarBtn" Content="{Binding RepeatLabel}"
                         Command="{Binding CycleRepeatModeCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
                 <Button Grid.Column="1" Classes="ToolbarBtn"
@@ -284,21 +439,21 @@
             <ScrollViewer Margin="0,8,0,0">
               <StackPanel Spacing="14">
                 <StackPanel Spacing="5">
-                  <TextBlock Text="Tỷ lệ khung hình (Aspect Ratio)" FontSize="12" Foreground="#94A3B8"/>
+                  <TextBlock Text="Tỷ lệ khung hình (Aspect Ratio)" FontSize="12" Foreground="#A7B0C0"/>
                   <ComboBox ItemsSource="{Binding AspectRatioOptions}"
                             SelectedItem="{Binding SelectedAspectRatio}"
                             HorizontalAlignment="Stretch"/>
                 </StackPanel>
 
                 <StackPanel Spacing="5">
-                  <TextBlock Text="Bộ chỉnh âm (Equalizer Preset)" FontSize="12" Foreground="#94A3B8"/>
+                  <TextBlock Text="Bộ chỉnh âm (Equalizer Preset)" FontSize="12" Foreground="#A7B0C0"/>
                   <ComboBox ItemsSource="{Binding EqualizerOptions}"
                             SelectedItem="{Binding SelectedEqualizer}"
                             HorizontalAlignment="Stretch"/>
                 </StackPanel>
 
                 <StackPanel Spacing="5">
-                  <TextBlock Text="Kênh âm thanh (Audio Track)" FontSize="12" Foreground="#94A3B8"/>
+                  <TextBlock Text="Kênh âm thanh (Audio Track)" FontSize="12" Foreground="#A7B0C0"/>
                   <ComboBox ItemsSource="{Binding AudioTracks}"
                             SelectedItem="{Binding SelectedAudioTrack}"
                             DisplayMemberBinding="{Binding Name}"
@@ -306,7 +461,7 @@
                 </StackPanel>
 
                 <StackPanel Spacing="5">
-                  <TextBlock Text="Kênh phụ đề (Subtitle Track)" FontSize="12" Foreground="#94A3B8"/>
+                  <TextBlock Text="Kênh phụ đề (Subtitle Track)" FontSize="12" Foreground="#A7B0C0"/>
                   <ComboBox ItemsSource="{Binding SubtitleTracks}"
                             SelectedItem="{Binding SelectedSubtitleTrack}"
                             DisplayMemberBinding="{Binding Name}"
@@ -315,7 +470,7 @@
 
                 <StackPanel Spacing="6">
                   <TextBlock Text="{Binding SubtitleDelayMs, StringFormat='Đồng bộ phụ đề (Delay): {0} ms'}"
-                             FontSize="12" Foreground="#94A3B8"/>
+                             FontSize="12" Foreground="#A7B0C0"/>
                   <Grid ColumnDefinitions="*,*,*" ColumnSpacing="6">
                     <Button Grid.Column="0" Classes="ToolbarBtn" Content="-50 ms"
                             Command="{Binding AdjustSubtitleDelayCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
@@ -338,11 +493,11 @@
                   </Grid>
                 </StackPanel>
 
-                <Border Background="#181C28" BorderBrush="#293045" BorderThickness="1" CornerRadius="8" Padding="10">
+                <Border Background="#161924" BorderBrush="#33E53935" BorderThickness="1" CornerRadius="10" Padding="10">
                   <StackPanel Spacing="4">
-                    <TextBlock Text="Rust SafeParser Live Subtitle" FontSize="11" FontWeight="SemiBold" Foreground="#60A5FA"/>
+                    <TextBlock Text="Rust SafeParser Live Subtitle" FontSize="11" FontWeight="SemiBold" Foreground="#FF8A80"/>
                     <TextBlock Text="{Binding ActiveSubtitlePreview}"
-                               FontSize="12" Foreground="#E2E8F0" TextWrapping="Wrap" MinHeight="32"/>
+                               FontSize="12" Foreground="#F5F7FA" TextWrapping="Wrap" MinHeight="32"/>
                   </StackPanel>
                 </Border>
               </StackPanel>
@@ -352,51 +507,51 @@
       </Border>
     </Grid>
 
-    <!-- ROW 2: BOTTOM CONTROL DOCK (Hidden in Fullscreen) -->
+    <!-- ROW 2: BOTTOM RED PREMIUM PLAYER BAR (Hidden in Fullscreen) -->
     <Border Grid.Row="2"
             IsVisible="{Binding !IsFullscreen}"
-            Background="#131620"
-            BorderBrush="#222736"
+            Background="#11131A"
+            BorderBrush="#202534"
             BorderThickness="0,1,0,0"
             Padding="16,8,16,12">
       <Grid RowDefinitions="Auto,Auto" RowSpacing="6">
-        <!-- Row 0: Timeline Seek Bar -->
+        <!-- Row 0: Red Timeline Seek Bar -->
         <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
           <TextBlock Grid.Column="0" Text="{Binding ElapsedText}" FontSize="12" FontWeight="Medium"
-                     Foreground="#CBD5E1" VerticalAlignment="Center" MinWidth="48"/>
+                     Foreground="#F5F7FA" VerticalAlignment="Center" MinWidth="48"/>
           <Slider x:Name="SeekSlider"
                   Grid.Column="1"
                   Minimum="0"
                   Maximum="1"
                   Value="{Binding SeekPosition}"
-                  VerticalAlignment="Center"
-                  Foreground="#3B82F6"/>
+                  VerticalAlignment="Center"/>
           <TextBlock Grid.Column="2" Text="{Binding DurationText}" FontSize="12" FontWeight="Medium"
-                     Foreground="#94A3B8" VerticalAlignment="Center" MinWidth="48" TextAlignment="Right"/>
+                     Foreground="#A7B0C0" VerticalAlignment="Center" MinWidth="48" TextAlignment="Right"/>
         </Grid>
 
         <!-- Row 1: Transport & Audio Controls -->
         <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
           <!-- Left Status Badges -->
           <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" MinWidth="135">
-            <Border Background="#1B2436" CornerRadius="5" Padding="8,3">
-              <TextBlock Text="{Binding StatusLabel}" FontSize="11" FontWeight="Medium" Foreground="#60A5FA"/>
+            <Border Background="#231419" BorderBrush="#44E53935" BorderThickness="1" CornerRadius="6" Padding="9,3">
+              <TextBlock Text="{Binding StatusLabel}" FontSize="11" FontWeight="SemiBold" Foreground="#FF8A80"/>
             </Border>
-            <Border Background="#1B202C" CornerRadius="5" Padding="8,3" IsVisible="{Binding HasActiveMedia}">
-              <TextBlock Text="{Binding ResolutionBadge}" FontSize="11" Foreground="#94A3B8"/>
+            <Border Background="#181B26" BorderBrush="#2A3040" BorderThickness="1" CornerRadius="6" Padding="8,3"
+                    IsVisible="{Binding HasActiveMedia}">
+              <TextBlock Text="{Binding ResolutionBadge}" FontSize="11" Foreground="#A7B0C0"/>
             </Border>
           </StackPanel>
 
-          <!-- Center Play/Pause Cluster -->
+          <!-- Center Play/Pause Cluster (Red Primary Button) -->
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" HorizontalAlignment="Center">
             <Button Classes="IconBtn" Command="{Binding PreviousTrackCommand}" ToolTip.Tip="Bài trước">
               <PathIcon Data="M6 6h2v12H6zm3.5 6l8.5 6V6z" Width="15" Height="15"/>
             </Button>
             <Button Classes="ToolbarBtn" Content="-10s" Command="{Binding SeekBackwardCommand}" ToolTip.Tip="Tua lùi 10 giây"/>
-            <Button Command="{Binding TogglePlayPauseCommand}"
-                    Width="44" Height="44" CornerRadius="22"
+            <Button Classes="PlayRedCircle"
+                    Command="{Binding TogglePlayPauseCommand}"
+                    Width="44" Height="44"
                     HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-                    Background="#2563EB" Foreground="White"
                     ToolTip.Tip="Phát / Tạm dừng (Space)">
               <Panel>
                 <PathIcon Data="M8 5v14l11-7z" Width="16" Height="16" IsVisible="{Binding !IsPlaying}" Margin="2,0,0,0"/>
@@ -420,7 +575,7 @@
                       ToolTip.Tip="Tốc độ phát"/>
             <Button Classes="IconBtn" Content="{Binding MuteIcon}" Command="{Binding ToggleMuteCommand}" ToolTip.Tip="Tắt/Bật tiếng (M)"/>
             <Slider Minimum="0" Maximum="200" Value="{Binding Volume}" Width="84" VerticalAlignment="Center"/>
-            <TextBlock Text="{Binding Volume, StringFormat='{}{0}%'}" FontSize="11" Foreground="#94A3B8"
+            <TextBlock Text="{Binding Volume, StringFormat='{}{0}%'}" FontSize="11" Foreground="#A7B0C0"
                        Width="34" VerticalAlignment="Center"/>
             <Button Classes="ToolbarBtn" Command="{Binding ToggleFullscreenCommand}"
                     Padding="9,6" ToolTip.Tip="Toàn màn hình (F11 / Double-Click)">
