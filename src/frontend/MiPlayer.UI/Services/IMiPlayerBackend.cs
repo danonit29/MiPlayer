@@ -45,4 +45,6 @@ public interface IMiPlayerBackend : IDisposable
     MediaTracksDto GetTracks();
     int SetAudioTrack(int trackId);
     int SetSubtitleTrack(int trackId);
+    int SetVideoAdjust(bool enabled, float contrast, float brightness, float saturation, float gamma);
+    int PlaylistSaveM3u(string outPath);
 }

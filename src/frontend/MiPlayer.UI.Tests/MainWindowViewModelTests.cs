@@ -100,6 +100,8 @@ internal sealed class FakeMiPlayerBackend : IMiPlayerBackend
     public MediaTracksDto GetTracks() => new();
     public int SetAudioTrack(int trackId) => 0;
     public int SetSubtitleTrack(int trackId) => 0;
+    public int SetVideoAdjust(bool enabled, float contrast, float brightness, float saturation, float gamma) => 0;
+    public int PlaylistSaveM3u(string outPath) => 0;
     public void Dispose() { }
 }
 

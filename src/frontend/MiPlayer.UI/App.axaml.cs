@@ -24,7 +24,9 @@ public partial class App : Application
                 var files = desktop.Args.Where(a => !string.IsNullOrWhiteSpace(a)).ToList();
                 if (files.Count > 0 && win.DataContext is ViewModels.MainWindowViewModel vm)
                 {
-                    vm.OpenMediaFiles(files);
+                    win.Opened += (_, _) =>
+                        Avalonia.Threading.Dispatcher.UIThread.Post(() => vm.OpenMediaFiles(files),
+                            Avalonia.Threading.DispatcherPriority.Loaded);
                 }
             }
         }

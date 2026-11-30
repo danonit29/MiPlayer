@@ -42,6 +42,16 @@ public sealed class PlaylistItemDto
     public string DurationDisplay => DurationMs > 0
         ? TimeSpan.FromMilliseconds(DurationMs).ToString(DurationMs >= 3600_000 ? @"hh\:mm\:ss" : @"mm\:ss")
         : "--:--";
+
+    [JsonIgnore]
+    public string FormatBadge
+    {
+        get
+        {
+            string ext = Path.GetExtension(Uri).TrimStart('.').ToUpperInvariant();
+            return string.IsNullOrWhiteSpace(ext) ? "STREAM" : ext;
+        }
+    }
 }
 
 public sealed class RecentMediaDto

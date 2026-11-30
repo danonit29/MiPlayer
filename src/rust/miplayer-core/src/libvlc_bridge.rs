@@ -145,6 +145,8 @@ type FnVideoSetSpu = unsafe extern "C" fn(*mut c_void, c_int) -> c_int;
 type FnVideoGetSpuCount = unsafe extern "C" fn(*mut c_void) -> c_int;
 type FnVideoGetSpuDesc = unsafe extern "C" fn(*mut c_void) -> *mut LibVlcTrackDescription;
 type FnVideoTakeSnapshot = unsafe extern "C" fn(*mut c_void, c_uint, *const c_char, c_uint, c_uint) -> c_int;
+type FnVideoSetAdjustInt = unsafe extern "C" fn(*mut c_void, c_uint, c_int);
+type FnVideoSetAdjustFloat = unsafe extern "C" fn(*mut c_void, c_uint, c_float);
 
 type FnAudioEqNewFromPreset = unsafe extern "C" fn(c_uint) -> *mut c_void;
 type FnAudioEqRelease = unsafe extern "C" fn(*mut c_void);
@@ -709,6 +711,35 @@ impl LibVlcDataPlane {
             }
             set_eq(self.player, eq);
             rel_eq(eq);
+        }
+        Ok(())
+    }
+
+    pub fn set_video_adjust(
+        &self,
+        enabled: bool,
+        contrast: f32,
+        brightness: f32,
+        saturation: f32,
+        gamma: f32,
+    ) -> MiResult<()> {
+        unsafe {
+            let set_int: libloading::Symbol<FnVideoSetAdjustInt> = self
+                .lib
+                .get(b"libvlc_video_set_adjust_int\0")
+                .map_err(|e| MiError::EngineNotLoaded(e.to_string()))?;
+            let set_flt: libloading::Symbol<FnVideoSetAdjustFloat> = self
+                .lib
+                .get(b"libvlc_video_set_adjust_float\0")
+                .map_err(|e| MiError::EngineNotLoaded(e.to_string()))?;
+
+            set_int(self.player, 0, i32::from(enabled));
+            if enabled {
+                set_flt(self.player, 1, contrast.clamp(0.0, 2.0));
+                set_flt(self.player, 2, brightness.clamp(0.0, 2.0));
+                set_flt(self.player, 4, saturation.clamp(0.0, 3.0));
+                set_flt(self.player, 5, gamma.clamp(0.01, 10.0));
+            }
         }
         Ok(())
     }

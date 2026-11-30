@@ -9,21 +9,28 @@ using MiPlayer.UI.Services;
 namespace MiPlayer.UI.ViewModels;
 
 /// <summary>
-/// Central MVVM ViewModel implementing the 4-State UI Contract (Loading, Empty, Success, Error),
-/// playlist orchestration, subtitle sync, audio/video controls, and thread-safe UI polling.
+/// Central MVVM ViewModel implementing Cinematic Dark Design controls,
+/// 4 Display Modes (Normal, Theater, Fullscreen, Mini/PiP), 4-State UI Contract,
+/// A-B Repeat, Real-time Video Adjustments, Playlist Search/Sort, and Rich OSD.
 /// </summary>
 public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 {
     private readonly IMiPlayerBackend _backend;
     private readonly DispatcherTimer? _pollTimer;
     private readonly DispatcherTimer? _osdTimer;
+    private readonly List<PlaylistItemDto> _allPlaylistItems = [];
     private bool _isUpdatingFromEngine;
     private int _lastPlaylistCount = -1;
     private int _lastPlaylistIndex = -2;
     private long _lastTracksProbeMs = -5000;
+    private long _lastDurationMs;
     private float _appliedSpeed = 1.0f;
     private string _appliedAspectRatio = "default";
     private int _appliedEqualizer = -1;
+    private bool _sortAscending = true;
+    private readonly bool _requireHwndHandshake;
+    private nint _attachedHwnd;
+    private (string Uri, bool AddToPlaylist)? _pendingStart;
     private bool _disposed;
 
     public MainWindowViewModel() : this(new RustMiPlayerBackend(), startTimers: true)
@@ -33,6 +40,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public MainWindowViewModel(IMiPlayerBackend backend, bool startTimers = true)
     {
         _backend = backend ?? throw new ArgumentNullException(nameof(backend));
+        _requireHwndHandshake = startTimers;
 
         SpeedOptions =
         [
@@ -46,7 +54,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         AspectRatioOptions =
         [
-            new OptionItem<string>("Mặc định", "default"),
+            new OptionItem<string>("Gốc (Mặc định)", "default"),
             new OptionItem<string>("16:9", "16:9"),
             new OptionItem<string>("4:3", "4:3"),
             new OptionItem<string>("21:9", "21:9"),
@@ -76,7 +84,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
             EngineReady = _backend.IsEngineReady;
             EngineBadge = EngineReady
-                ? $"Rust Core + LibVLC {_backend.EngineVersion}"
+                ? $"Rust Core • LibVLC {_backend.EngineVersion}"
                 : "Rust Core (Chưa thấy LibVLC DLL)";
 
             if (!EngineReady)
@@ -105,7 +113,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _pollTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(50), DispatcherPriority.Normal, (_, _) => PollEngine());
             _pollTimer.Start();
 
-            _osdTimer = new DispatcherTimer(TimeSpan.FromSeconds(2.2), DispatcherPriority.Background, (_, _) =>
+            _osdTimer = new DispatcherTimer(TimeSpan.FromSeconds(1.8), DispatcherPriority.Background, (_, _) =>
             {
                 IsOsdVisible = false;
                 _osdTimer?.Stop();
@@ -122,120 +130,81 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public List<OptionItem<string>> AspectRatioOptions { get; }
     public List<OptionItem<int>> EqualizerOptions { get; }
 
-    [ObservableProperty]
-    private bool _engineReady;
+    [ObservableProperty] private bool _engineReady;
+    [ObservableProperty] private string _engineBadge = "MiPlayer Engine";
+    [ObservableProperty] private string _currentTitle = "MiPlayer";
+    [ObservableProperty] private string _currentUri = string.Empty;
+    [ObservableProperty] private PlaybackState _playerState = PlaybackState.Idle;
+    [ObservableProperty] private string _statusLabel = "Sẵn sàng";
+    [ObservableProperty] private bool _isPlaying;
+    [ObservableProperty] private bool _isLoading;
+    [ObservableProperty] private bool _hasError;
+    [ObservableProperty] private string _errorMessage = string.Empty;
+    [ObservableProperty] private bool _hasActiveMedia;
+    [ObservableProperty] private bool _hasVideo;
+    [ObservableProperty] private bool _isVideoHostActive;
+    [ObservableProperty] private double _seekPosition;
+    [ObservableProperty] private bool _isUserSeeking;
+    [ObservableProperty] private string _elapsedText = "00:00";
+    [ObservableProperty] private string _durationText = "00:00";
+    [ObservableProperty] private string _rightTimeText = "00:00";
+    [ObservableProperty] private bool _showRemainingTime;
+    [ObservableProperty] private double _bufferingProgress;
+    [ObservableProperty] private int _volume = 100;
+    [ObservableProperty] private bool _isMuted;
+    [ObservableProperty] private string _resolutionBadge = "Sẵn sàng";
 
-    [ObservableProperty]
-    private string _engineBadge = "MiPlayer Engine";
+    // Display Mode Properties (Normal, Theater, Fullscreen, Mini/PiP)
+    [ObservableProperty] private bool _isSidebarOpen = true;
+    [ObservableProperty] private bool _isTheaterMode;
+    [ObservableProperty] private bool _isFullscreen;
+    [ObservableProperty] private bool _isMiniPlayer;
+    [ObservableProperty] private bool _isAlwaysOnTop;
 
-    [ObservableProperty]
-    private string _currentTitle = "MiPlayer";
+    // Playlist Controls & Search
+    [ObservableProperty] private RepeatMode _repeatMode = RepeatMode.None;
+    [ObservableProperty] private bool _isShuffle;
+    [ObservableProperty] private string _playlistSearchQuery = string.Empty;
+    [ObservableProperty] private int _totalPlaylistCount;
 
-    [ObservableProperty]
-    private string _currentUri = string.Empty;
+    // A-B Repeat
+    [ObservableProperty] private long? _repeatPointAMs;
+    [ObservableProperty] private long? _repeatPointBMs;
 
-    [ObservableProperty]
-    private PlaybackState _playerState = PlaybackState.Idle;
+    // Subtitle & Audio Adjustments
+    [ObservableProperty] private long _subtitleDelayMs;
+    [ObservableProperty] private string _activeSubtitlePreview = string.Empty;
 
-    [ObservableProperty]
-    private string _statusLabel = "Sẵn sàng";
+    // Video Adjustments (Quick Settings Flyout)
+    [ObservableProperty] private double _videoBrightness = 1.0;
+    [ObservableProperty] private double _videoContrast = 1.0;
+    [ObservableProperty] private double _videoSaturation = 1.0;
+    [ObservableProperty] private double _videoGamma = 1.0;
 
-    [ObservableProperty]
-    private bool _isPlaying;
+    // Rich OSD Card (Ảnh 11)
+    [ObservableProperty] private string _osdValue = string.Empty;
+    [ObservableProperty] private string _osdSubtitle = string.Empty;
+    [ObservableProperty] private string _osdIconData = "M8 5v14l11-7z";
+    [ObservableProperty] private bool _isOsdVisible;
 
-    [ObservableProperty]
-    private bool _isLoading;
+    [ObservableProperty] private OptionItem<float>? _selectedSpeed;
+    [ObservableProperty] private OptionItem<string>? _selectedAspectRatio;
+    [ObservableProperty] private OptionItem<int>? _selectedEqualizer;
+    [ObservableProperty] private TrackInfoDto? _selectedAudioTrack;
+    [ObservableProperty] private TrackInfoDto? _selectedSubtitleTrack;
 
-    [ObservableProperty]
-    private bool _hasError;
-
-    [ObservableProperty]
-    private string _errorMessage = string.Empty;
-
-    [ObservableProperty]
-    private bool _hasActiveMedia;
-
-    [ObservableProperty]
-    private bool _hasVideo;
-
-    [ObservableProperty]
-    private bool _isVideoHostActive;
-
-    [ObservableProperty]
-    private double _seekPosition;
-
-    [ObservableProperty]
-    private bool _isUserSeeking;
-
-    [ObservableProperty]
-    private string _elapsedText = "00:00";
-
-    [ObservableProperty]
-    private string _durationText = "00:00";
-
-    [ObservableProperty]
-    private double _bufferingProgress;
-
-    [ObservableProperty]
-    private int _volume = 100;
-
-    [ObservableProperty]
-    private bool _isMuted;
-
-    [ObservableProperty]
-    private string _resolutionBadge = "Sẵn sàng";
-
-    [ObservableProperty]
-    private bool _isSidebarOpen = true;
-
-    [ObservableProperty]
-    private bool _isFullscreen;
-
-    [ObservableProperty]
-    private bool _isAlwaysOnTop;
-
-    [ObservableProperty]
-    private RepeatMode _repeatMode = RepeatMode.None;
-
-    [ObservableProperty]
-    private bool _isShuffle;
-
-    [ObservableProperty]
-    private long _subtitleDelayMs;
-
-    [ObservableProperty]
-    private string _activeSubtitlePreview = string.Empty;
-
-    [ObservableProperty]
-    private string _osdMessage = string.Empty;
-
-    [ObservableProperty]
-    private bool _isOsdVisible;
-
-    [ObservableProperty]
-    private OptionItem<float>? _selectedSpeed;
-
-    [ObservableProperty]
-    private OptionItem<string>? _selectedAspectRatio;
-
-    [ObservableProperty]
-    private OptionItem<int>? _selectedEqualizer;
-
-    [ObservableProperty]
-    private TrackInfoDto? _selectedAudioTrack;
-
-    [ObservableProperty]
-    private TrackInfoDto? _selectedSubtitleTrack;
-
-    // Derived 4-State UI Visibility helpers
+    // Derived 4-State UI Visibility & Layout Helpers
     public bool IsWelcomeVisible => !HasActiveMedia && !IsLoading;
     public bool IsAudioOnlyVisible => HasActiveMedia && !HasVideo && !IsLoading;
     public bool IsPlaylistEmpty => PlaylistItems.Count == 0;
     public bool IsRecentEmpty => RecentItems.Count == 0;
+    public bool ShowTitleBar => !IsFullscreen && !IsMiniPlayer;
+    public bool ShowSidebar => IsSidebarOpen && !IsTheaterMode && !IsFullscreen && !IsMiniPlayer;
+    public bool EffectiveTopmost => IsAlwaysOnTop || IsMiniPlayer;
     public string WindowTitle => HasActiveMedia && !string.IsNullOrWhiteSpace(CurrentTitle) && CurrentTitle != "MiPlayer"
         ? $"{CurrentTitle} — MiPlayer"
         : "MiPlayer";
-    public string PlayPauseIcon => IsPlaying ? "⏸" : "▶";
+    public string PlaylistHeaderBadge => TotalPlaylistCount > 0 ? $"{TotalPlaylistCount} video" : "Trống";
     public string MuteIcon => (IsMuted || Volume == 0) ? "🔇" : Volume < 50 ? "🔉" : "🔊";
     public string RepeatLabel => RepeatMode switch
     {
@@ -243,9 +212,24 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         RepeatMode.All => "Lặp tất",
         _ => "Không lặp"
     };
-    public string ShuffleLabel => IsShuffle ? "🔀 Đang xáo" : "🔀 Tuần tự";
+    public string ShuffleLabel => IsShuffle ? "Đang xáo" : "Tuần tự";
+    public string AbRepeatLabel => (RepeatPointAMs, RepeatPointBMs) switch
+    {
+        (null, null) => "A-B: Tắt",
+        (not null, null) => $"A: {FormatDuration(RepeatPointAMs.Value)} → B?",
+        (not null, not null) => $"Lặp {FormatDuration(RepeatPointAMs.Value)}–{FormatDuration(RepeatPointBMs.Value)}",
+        _ => "A-B: Tắt"
+    };
+    public string BrightnessDisplay => $"{VideoBrightness * 100:0}%";
+    public string ContrastDisplay => $"{VideoContrast * 100:0}%";
+    public string SaturationDisplay => $"{VideoSaturation * 100:0}%";
+    public string GammaDisplay => $"{VideoGamma * 100:0}%";
 
     partial void OnCurrentTitleChanged(string value) => OnPropertyChanged(nameof(WindowTitle));
+    partial void OnTotalPlaylistCountChanged(int value) => OnPropertyChanged(nameof(PlaylistHeaderBadge));
+    partial void OnPlaylistSearchQueryChanged(string value) => ApplyPlaylistFilter();
+    partial void OnRepeatPointAMsChanged(long? value) => OnPropertyChanged(nameof(AbRepeatLabel));
+    partial void OnRepeatPointBMsChanged(long? value) => OnPropertyChanged(nameof(AbRepeatLabel));
 
     partial void OnHasActiveMediaChanged(bool value)
     {
@@ -254,10 +238,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(WindowTitle));
     }
 
-    partial void OnHasVideoChanged(bool value)
-    {
-        OnPropertyChanged(nameof(IsAudioOnlyVisible));
-    }
+    partial void OnHasVideoChanged(bool value) => OnPropertyChanged(nameof(IsAudioOnlyVisible));
 
     partial void OnIsLoadingChanged(bool value)
     {
@@ -265,7 +246,20 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsAudioOnlyVisible));
     }
 
-    partial void OnIsPlayingChanged(bool value) => OnPropertyChanged(nameof(PlayPauseIcon));
+    partial void OnIsSidebarOpenChanged(bool value) => OnPropertyChanged(nameof(ShowSidebar));
+    partial void OnIsTheaterModeChanged(bool value) => OnPropertyChanged(nameof(ShowSidebar));
+    partial void OnIsFullscreenChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowSidebar));
+        OnPropertyChanged(nameof(ShowTitleBar));
+    }
+    partial void OnIsMiniPlayerChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowSidebar));
+        OnPropertyChanged(nameof(ShowTitleBar));
+        OnPropertyChanged(nameof(EffectiveTopmost));
+    }
+    partial void OnIsAlwaysOnTopChanged(bool value) => OnPropertyChanged(nameof(EffectiveTopmost));
 
     partial void OnIsMutedChanged(bool value) => OnPropertyChanged(nameof(MuteIcon));
 
@@ -275,13 +269,44 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (!_isUpdatingFromEngine)
         {
             _backend.SetVolume(value);
-            ShowOsd($"Âm lượng: {value}%");
+            ShowOsd($"{value}%", "Âm lượng", "M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z");
         }
     }
 
     partial void OnRepeatModeChanged(RepeatMode value) => OnPropertyChanged(nameof(RepeatLabel));
-
     partial void OnIsShuffleChanged(bool value) => OnPropertyChanged(nameof(ShuffleLabel));
+
+    partial void OnVideoBrightnessChanged(double value)
+    {
+        OnPropertyChanged(nameof(BrightnessDisplay));
+        PushVideoAdjustments();
+    }
+    partial void OnVideoContrastChanged(double value)
+    {
+        OnPropertyChanged(nameof(ContrastDisplay));
+        PushVideoAdjustments();
+    }
+    partial void OnVideoSaturationChanged(double value)
+    {
+        OnPropertyChanged(nameof(SaturationDisplay));
+        PushVideoAdjustments();
+    }
+    partial void OnVideoGammaChanged(double value)
+    {
+        OnPropertyChanged(nameof(GammaDisplay));
+        PushVideoAdjustments();
+    }
+
+    private void PushVideoAdjustments()
+    {
+        if (_isUpdatingFromEngine)
+            return;
+        bool nonDefault = Math.Abs(VideoBrightness - 1.0) > 0.01
+                          || Math.Abs(VideoContrast - 1.0) > 0.01
+                          || Math.Abs(VideoSaturation - 1.0) > 0.01
+                          || Math.Abs(VideoGamma - 1.0) > 0.01;
+        _backend.SetVideoAdjust(nonDefault, (float)VideoContrast, (float)VideoBrightness, (float)VideoSaturation, (float)VideoGamma);
+    }
 
     partial void OnSelectedSpeedChanged(OptionItem<float>? value)
     {
@@ -289,7 +314,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             _appliedSpeed = value.Value;
             _backend.SetRate(value.Value);
-            ShowOsd($"Tốc độ: {value.Label}");
+            ShowOsd(value.Label, "Tốc độ phát", "M20.38 8.57l-1.23 1.85a8 8 0 0 1-.22 7.58H5.07A8 8 0 0 1 15.58 6.85l1.85-1.23A10 10 0 0 0 3.35 19a2 2 0 0 0 1.72 1h13.85a2 2 0 0 0 1.74-1 10 10 0 0 0-.27-10.44z");
         }
     }
 
@@ -299,7 +324,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             _appliedAspectRatio = value.Value;
             _backend.SetAspectRatio(value.Value);
-            ShowOsd($"Tỷ lệ khung hình: {value.Label}");
+            ShowOsd(value.Label, "Tỷ lệ khung hình", "M19 12h-2v3h-3v2h5v-5zM7 9h3V7H5v5h2V9zm14-6H3c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z");
         }
     }
 
@@ -309,34 +334,39 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             _appliedEqualizer = value.Value;
             _backend.SetEqualizerPreset(value.Value);
-            ShowOsd($"Equalizer: {value.Label}");
+            ShowOsd(value.Label, "Equalizer", "M10 20h4V4h-4v16zm-6 0h4v-8H4v8zM16 9v11h4V9h-4z");
         }
     }
 
     partial void OnSelectedAudioTrackChanged(TrackInfoDto? value)
     {
         if (value is not null && !_isUpdatingFromEngine)
-        {
             _backend.SetAudioTrack(value.Id);
-        }
     }
 
     partial void OnSelectedSubtitleTrackChanged(TrackInfoDto? value)
     {
         if (value is not null && !_isUpdatingFromEngine)
-        {
             _backend.SetSubtitleTrack(value.Id);
-        }
     }
 
     public void AttachVideoHwnd(nint hwnd)
     {
+        _attachedHwnd = hwnd;
         _backend.SetVideoHwnd(hwnd);
+
+        if (hwnd != nint.Zero && _pendingStart is { } pending)
+        {
+            _pendingStart = null;
+            ExecuteOpenUriOnBackend(pending.Uri, pending.AddToPlaylist);
+        }
     }
 
-    public void ShowOsd(string message)
+    public void ShowOsd(string value, string subtitle = "", string iconData = "M8 5v14l11-7z")
     {
-        OsdMessage = message;
+        OsdValue = value;
+        OsdSubtitle = subtitle;
+        OsdIconData = iconData;
         IsOsdVisible = true;
         _osdTimer?.Stop();
         _osdTimer?.Start();
@@ -366,7 +396,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             }
         }
         RefreshPlaylistFromRust();
-        ShowOsd($"Danh sách phát: {PlaylistItems.Count} mục");
+        ShowOsd($"+{_allPlaylistItems.Count}", "Danh sách phát");
     }
 
     public void OpenMediaFiles(IEnumerable<string> paths)
@@ -395,16 +425,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             {
                 LoadSubtitleFromPath(path);
             }
+            else if (firstMediaToPlay is null)
+            {
+                firstMediaToPlay = path;
+            }
             else
             {
-                if (firstMediaToPlay is null)
-                {
-                    firstMediaToPlay = path;
-                }
-                else
-                {
-                    _backend.PlaylistAdd(path, null);
-                }
+                _backend.PlaylistAdd(path, null);
             }
         }
 
@@ -415,10 +442,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         else
         {
             RefreshPlaylistFromRust();
-            if (PlaylistItems.Count > 0 && !HasActiveMedia)
-            {
+            if (_allPlaylistItems.Count > 0 && !HasActiveMedia)
                 PlayPlaylistIndex(0);
-            }
         }
     }
 
@@ -429,6 +454,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         HasError = false;
         ErrorMessage = string.Empty;
+        RepeatPointAMs = null;
+        RepeatPointBMs = null;
         CurrentUri = uri;
         CurrentTitle = Path.GetFileName(uri);
         if (string.IsNullOrWhiteSpace(CurrentTitle))
@@ -439,6 +466,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         IsVideoHostActive = true;
         StatusLabel = "Đang mở...";
 
+        if (_requireHwndHandshake && _attachedHwnd == nint.Zero)
+        {
+            _pendingStart = (uri, addToPlaylist);
+            return;
+        }
+
+        ExecuteOpenUriOnBackend(uri, addToPlaylist);
+    }
+
+    private void ExecuteOpenUriOnBackend(string uri, bool addToPlaylist)
+    {
         int rc = _backend.OpenUri(uri, addToPlaylist);
         if (rc != 0)
         {
@@ -449,7 +487,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
         else
         {
-            ShowOsd($"Đang mở: {CurrentTitle}");
+            ShowOsd("Đang phát", CurrentTitle);
         }
 
         RefreshPlaylistFromRust();
@@ -468,9 +506,22 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
         else
         {
-            ShowOsd($"Đã nạp phụ đề: {Path.GetFileName(path)}");
+            ShowOsd(Path.GetFileName(path), "Đã nạp phụ đề");
             ProbeTracks();
         }
+    }
+
+    public bool SavePlaylistM3u(string outPath)
+    {
+        int rc = _backend.PlaylistSaveM3u(outPath);
+        if (rc == 0)
+        {
+            ShowOsd("Đã lưu M3U", Path.GetFileName(outPath));
+            return true;
+        }
+        HasError = true;
+        ErrorMessage = _backend.GetLastError();
+        return false;
     }
 
     public void CommitUserSeek(double normalizedPos)
@@ -487,28 +538,45 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         var snap = _backend.GetSnapshot();
         long targetMs = Math.Clamp(snap.TimeMs + deltaSeconds * 1000L, 0, Math.Max(snap.DurationMs, snap.TimeMs + deltaSeconds * 1000L));
         _backend.SeekTimeMs(targetMs);
-        ShowOsd(deltaSeconds >= 0 ? $"Tua tới +{deltaSeconds}s" : $"Tua lùi {deltaSeconds}s");
+        string icon = deltaSeconds >= 0
+            ? "M4 18l8.5-6L4 6v12zm9-12v12l8.5-6L13 6z"
+            : "M11 18V6l-8.5 6 8.5 6zm.5-6l8.5 6V6l-8.5 6z";
+        ShowOsd(deltaSeconds >= 0 ? $"+{deltaSeconds} giây" : $"{deltaSeconds} giây",
+            deltaSeconds >= 0 ? "Tua nhanh" : "Tua lùi", icon);
     }
 
-    public void AdjustVolumeBy(int delta)
-    {
-        Volume = Math.Clamp(Volume + delta, 0, 200);
-    }
+    public void AdjustVolumeBy(int delta) => Volume = Math.Clamp(Volume + delta, 0, 200);
 
     public void RefreshPlaylistFromRust()
     {
         var items = _backend.GetPlaylist();
         var snap = _backend.GetSnapshot();
 
-        PlaylistItems.Clear();
+        _allPlaylistItems.Clear();
         for (int i = 0; i < items.Count; i++)
         {
             items[i].IsCurrent = i == snap.PlaylistIndex;
-            PlaylistItems.Add(items[i]);
+            _allPlaylistItems.Add(items[i]);
         }
 
         _lastPlaylistCount = items.Count;
         _lastPlaylistIndex = snap.PlaylistIndex;
+        TotalPlaylistCount = items.Count;
+        ApplyPlaylistFilter();
+    }
+
+    private void ApplyPlaylistFilter()
+    {
+        IEnumerable<PlaylistItemDto> seq = _allPlaylistItems;
+        if (!string.IsNullOrWhiteSpace(PlaylistSearchQuery))
+        {
+            string q = PlaylistSearchQuery.Trim();
+            seq = seq.Where(x => x.Title.Contains(q, StringComparison.OrdinalIgnoreCase));
+        }
+
+        PlaylistItems.Clear();
+        foreach (var item in seq)
+            PlaylistItems.Add(item);
         OnPropertyChanged(nameof(IsPlaylistEmpty));
     }
 
@@ -517,9 +585,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         var recents = _backend.GetRecentMedia();
         RecentItems.Clear();
         foreach (var item in recents)
-        {
             RecentItems.Add(item);
-        }
         OnPropertyChanged(nameof(IsRecentEmpty));
     }
 
@@ -564,44 +630,43 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 ErrorMessage = string.IsNullOrWhiteSpace(err) ? "Không thể giải mã hoặc kết nối tới nguồn media." : err;
             }
 
-            if (!IsUserSeeking && snap.DurationMs > 0)
+            // A-B Repeat enforcement
+            if (IsPlaying && RepeatPointAMs.HasValue && RepeatPointBMs.HasValue
+                && snap.TimeMs >= RepeatPointBMs.Value && RepeatPointBMs.Value > RepeatPointAMs.Value)
             {
-                SeekPosition = Math.Clamp(snap.Position, 0f, 1f);
+                _backend.SeekTimeMs(RepeatPointAMs.Value);
             }
 
+            if (!IsUserSeeking && snap.DurationMs > 0)
+                SeekPosition = Math.Clamp(snap.Position, 0f, 1f);
+
+            _lastDurationMs = snap.DurationMs;
             ElapsedText = FormatDuration(snap.TimeMs);
             DurationText = FormatDuration(snap.DurationMs);
+            UpdateRightTimeDisplay(snap.TimeMs, snap.DurationMs);
+
             IsMuted = snap.IsMuted != 0;
             SubtitleDelayMs = snap.SubtitleDelayMs;
             RepeatMode = (RepeatMode)snap.RepeatMode;
             IsShuffle = snap.Shuffle != 0;
 
-            if (snap.VideoWidth > 0 && snap.VideoHeight > 0)
-            {
-                ResolutionBadge = $"{snap.VideoWidth}×{snap.VideoHeight}";
-            }
-            else if (HasActiveMedia)
-            {
-                ResolutionBadge = "Audio Mode";
-            }
-            else
-            {
-                ResolutionBadge = "Sẵn sàng";
-            }
+            ResolutionBadge = (snap.VideoWidth > 0 && snap.VideoHeight > 0)
+                ? $"{snap.VideoWidth}×{snap.VideoHeight}"
+                : HasActiveMedia ? "Audio" : "Sẵn sàng";
 
             if (snap.PlaylistCount != _lastPlaylistCount || snap.PlaylistIndex != _lastPlaylistIndex)
             {
                 RefreshPlaylistFromRust();
-                if (snap.PlaylistIndex >= 0 && snap.PlaylistIndex < PlaylistItems.Count)
+                if (snap.PlaylistIndex >= 0 && snap.PlaylistIndex < _allPlaylistItems.Count)
                 {
-                    CurrentTitle = PlaylistItems[snap.PlaylistIndex].Title;
-                    CurrentUri = PlaylistItems[snap.PlaylistIndex].Uri;
+                    CurrentTitle = _allPlaylistItems[snap.PlaylistIndex].Title;
+                    CurrentUri = _allPlaylistItems[snap.PlaylistIndex].Uri;
                 }
             }
             else if (snap.DurationMs > 0
                      && snap.PlaylistIndex >= 0
-                     && snap.PlaylistIndex < PlaylistItems.Count
-                     && PlaylistItems[snap.PlaylistIndex].DurationMs <= 0)
+                     && snap.PlaylistIndex < _allPlaylistItems.Count
+                     && _allPlaylistItems[snap.PlaylistIndex].DurationMs <= 0)
             {
                 RefreshPlaylistFromRust();
             }
@@ -612,18 +677,24 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 ProbeTracks();
             }
 
-            if (HasActiveMedia)
-            {
-                ActiveSubtitlePreview = _backend.GetActiveSubtitleText();
-            }
-            else
-            {
-                ActiveSubtitlePreview = string.Empty;
-            }
+            ActiveSubtitlePreview = HasActiveMedia ? _backend.GetActiveSubtitleText() : string.Empty;
         }
         finally
         {
             _isUpdatingFromEngine = false;
+        }
+    }
+
+    private void UpdateRightTimeDisplay(long timeMs, long durationMs)
+    {
+        if (ShowRemainingTime && durationMs > 0)
+        {
+            long rem = Math.Max(0, durationMs - timeMs);
+            RightTimeText = "-" + FormatDuration(rem);
+        }
+        else
+        {
+            RightTimeText = FormatDuration(durationMs);
         }
     }
 
@@ -664,7 +735,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void TogglePlayPause()
     {
-        if (!HasActiveMedia && PlaylistItems.Count > 0)
+        if (!HasActiveMedia && _allPlaylistItems.Count > 0)
         {
             PlayPlaylistIndex(0);
             return;
@@ -676,35 +747,30 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void Stop()
     {
         _backend.Stop();
+        RepeatPointAMs = null;
+        RepeatPointBMs = null;
         HasActiveMedia = false;
         HasVideo = false;
         IsVideoHostActive = false;
         SeekPosition = 0;
         ElapsedText = "00:00";
         DurationText = "00:00";
+        RightTimeText = "00:00";
         ActiveSubtitlePreview = string.Empty;
         StatusLabel = "Đã dừng";
     }
 
+    [RelayCommand] private void NextTrack() { _backend.PlaylistNext(); RefreshPlaylistFromRust(); }
+    [RelayCommand] private void PreviousTrack() { _backend.PlaylistPrev(); RefreshPlaylistFromRust(); }
+    [RelayCommand] private void SeekBackward() => AdjustSeekBySeconds(-10);
+    [RelayCommand] private void SeekForward() => AdjustSeekBySeconds(10);
+
     [RelayCommand]
-    private void NextTrack()
+    private void ToggleRemainingTime()
     {
-        _backend.PlaylistNext();
-        RefreshPlaylistFromRust();
+        ShowRemainingTime = !ShowRemainingTime;
+        UpdateRightTimeDisplay(_backend.GetSnapshot().TimeMs, _lastDurationMs);
     }
-
-    [RelayCommand]
-    private void PreviousTrack()
-    {
-        _backend.PlaylistPrev();
-        RefreshPlaylistFromRust();
-    }
-
-    [RelayCommand]
-    private void SeekBackward() => AdjustSeekBySeconds(-10);
-
-    [RelayCommand]
-    private void SeekForward() => AdjustSeekBySeconds(10);
 
     [RelayCommand]
     private void ToggleMute()
@@ -712,21 +778,47 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         bool next = !IsMuted;
         IsMuted = next;
         _backend.SetMute(next);
-        ShowOsd(next ? "Đã tắt tiếng" : $"Âm lượng: {Volume}%");
+        ShowOsd(next ? "Tắt tiếng" : $"{Volume}%", next ? "Âm thanh" : "Âm lượng");
     }
 
     [RelayCommand]
-    private void ToggleSidebar() => IsSidebarOpen = !IsSidebarOpen;
+    private void ToggleSidebar()
+    {
+        if (IsTheaterMode)
+            IsTheaterMode = false;
+        IsSidebarOpen = !IsSidebarOpen;
+    }
+
+    [RelayCommand]
+    private void ToggleTheaterMode()
+    {
+        IsTheaterMode = !IsTheaterMode;
+        if (IsTheaterMode) IsFullscreen = false;
+        ShowOsd(IsTheaterMode ? "Rạp chiếu" : "Mặc định", "Chế độ hiển thị");
+    }
+
+    [RelayCommand]
+    private void ToggleMiniPlayer()
+    {
+        IsMiniPlayer = !IsMiniPlayer;
+        if (IsMiniPlayer) IsFullscreen = false;
+        ShowOsd(IsMiniPlayer ? "Mini Player" : "Cửa sổ chuẩn", "Chế độ PiP");
+    }
 
     [RelayCommand]
     private void ToggleAlwaysOnTop()
     {
         IsAlwaysOnTop = !IsAlwaysOnTop;
-        ShowOsd(IsAlwaysOnTop ? "Đã ghim cửa sổ trên cùng" : "Đã bỏ ghim cửa sổ");
+        ShowOsd(IsAlwaysOnTop ? "Đã ghim" : "Bỏ ghim", "Luôn nổi trên cùng");
     }
 
     [RelayCommand]
-    private void ToggleFullscreen() => IsFullscreen = !IsFullscreen;
+    private void ToggleFullscreen()
+    {
+        if (!IsFullscreen && IsMiniPlayer)
+            IsMiniPlayer = false;
+        IsFullscreen = !IsFullscreen;
+    }
 
     [RelayCommand]
     private void CycleRepeatMode()
@@ -739,7 +831,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         };
         RepeatMode = next;
         _backend.PlaylistSetRepeat(next);
-        ShowOsd($"Chế độ lặp: {RepeatLabel}");
+        ShowOsd(RepeatLabel, "Chế độ lặp");
     }
 
     [RelayCommand]
@@ -748,7 +840,64 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         bool next = !IsShuffle;
         IsShuffle = next;
         _backend.PlaylistSetShuffle(next);
-        ShowOsd(next ? "Bật phát ngẫu nhiên" : "Tắt phát ngẫu nhiên");
+        ShowOsd(ShuffleLabel, "Phát ngẫu nhiên");
+    }
+
+    [RelayCommand]
+    private void CycleAbRepeat()
+    {
+        if (!HasActiveMedia)
+            return;
+        long nowMs = _backend.GetSnapshot().TimeMs;
+        if (!RepeatPointAMs.HasValue)
+        {
+            RepeatPointAMs = nowMs;
+            RepeatPointBMs = null;
+            ShowOsd($"Điểm A: {FormatDuration(nowMs)}", "Lặp đoạn A-B");
+        }
+        else if (!RepeatPointBMs.HasValue)
+        {
+            if (nowMs > RepeatPointAMs.Value + 500)
+            {
+                RepeatPointBMs = nowMs;
+                ShowOsd($"{FormatDuration(RepeatPointAMs.Value)} → {FormatDuration(nowMs)}", "Bắt đầu lặp A-B");
+            }
+            else
+            {
+                RepeatPointAMs = null;
+                ShowOsd("Đã hủy A-B", "Điểm B phải sau điểm A");
+            }
+        }
+        else
+        {
+            RepeatPointAMs = null;
+            RepeatPointBMs = null;
+            ShowOsd("Tắt A-B", "Lặp đoạn");
+        }
+    }
+
+    [RelayCommand]
+    private void SortPlaylist()
+    {
+        var sorted = _sortAscending
+            ? _allPlaylistItems.OrderBy(i => i.Title, StringComparer.OrdinalIgnoreCase).ToList()
+            : _allPlaylistItems.OrderByDescending(i => i.Title, StringComparer.OrdinalIgnoreCase).ToList();
+        _sortAscending = !_sortAscending;
+
+        PlaylistItems.Clear();
+        foreach (var item in sorted)
+            PlaylistItems.Add(item);
+        ShowOsd(_sortAscending ? "Z → A" : "A → Z", "Sắp xếp danh sách");
+    }
+
+    [RelayCommand]
+    private void PlayPlaylistItem(PlaylistItemDto? item)
+    {
+        if (item is null)
+            return;
+        int idx = _allPlaylistItems.FindIndex(x => x.Id == item.Id);
+        if (idx >= 0)
+            PlayPlaylistIndex(idx);
     }
 
     [RelayCommand]
@@ -765,18 +914,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private void RemovePlaylistIndex(int index)
-    {
-        _backend.PlaylistRemove(index);
-        RefreshPlaylistFromRust();
-    }
-
-    [RelayCommand]
     private void RemovePlaylistItem(PlaylistItemDto? item)
     {
         if (item is null)
             return;
-        int idx = PlaylistItems.IndexOf(item);
+        int idx = _allPlaylistItems.FindIndex(x => x.Id == item.Id);
         if (idx >= 0)
         {
             _backend.PlaylistRemove(idx);
@@ -795,9 +937,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void OpenRecentItem(RecentMediaDto? item)
     {
         if (item is not null && !string.IsNullOrWhiteSpace(item.Uri))
-        {
             OpenUriAndPlay(item.Uri, addToPlaylist: true);
-        }
     }
 
     [RelayCommand]
@@ -806,7 +946,51 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         long next = deltaMs == 0 ? 0 : SubtitleDelayMs + deltaMs;
         SubtitleDelayMs = next;
         _backend.SetSubtitleDelayMs(next);
-        ShowOsd($"Độ trễ phụ đề: {next:+#;-#;0} ms");
+        ShowOsd($"{next:+#;-#;0} ms", "Độ trễ phụ đề");
+    }
+
+    [RelayCommand]
+    private void CycleSubtitleTrack()
+    {
+        if (SubtitleTracks.Count == 0)
+            return;
+        int curIdx = SelectedSubtitleTrack is null ? -1 : SubtitleTracks.IndexOf(SelectedSubtitleTrack);
+        int nextIdx = (curIdx + 1) % SubtitleTracks.Count;
+        SelectedSubtitleTrack = SubtitleTracks[nextIdx];
+        ShowOsd(SelectedSubtitleTrack.Name, "Kênh phụ đề");
+    }
+
+    [RelayCommand]
+    private void CycleAudioTrack()
+    {
+        if (AudioTracks.Count == 0)
+            return;
+        int curIdx = SelectedAudioTrack is null ? -1 : AudioTracks.IndexOf(SelectedAudioTrack);
+        int nextIdx = (curIdx + 1) % AudioTracks.Count;
+        SelectedAudioTrack = AudioTracks[nextIdx];
+        ShowOsd(SelectedAudioTrack.Name, "Kênh âm thanh");
+    }
+
+    [RelayCommand]
+    private void ResetVideoAdjustments()
+    {
+        _isUpdatingFromEngine = true;
+        try
+        {
+            VideoBrightness = 1.0;
+            VideoContrast = 1.0;
+            VideoSaturation = 1.0;
+            VideoGamma = 1.0;
+            SelectedAspectRatio = AspectRatioOptions[0];
+            _appliedAspectRatio = "default";
+        }
+        finally
+        {
+            _isUpdatingFromEngine = false;
+        }
+        _backend.SetVideoAdjust(false, 1.0f, 1.0f, 1.0f, 1.0f);
+        _backend.SetAspectRatio("default");
+        ShowOsd("Mặc định", "Đã khôi phục hình ảnh");
     }
 
     [RelayCommand]
@@ -819,27 +1003,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         Directory.CreateDirectory(dir);
         string outPath = Path.Combine(dir, $"MiPlayer_{DateTime.Now:yyyyMMdd_HHmmss}.png");
         int rc = _backend.TakeSnapshot(outPath);
-        if (rc == 0)
-        {
-            ShowOsd($"Đã chụp màn hình: {Path.GetFileName(outPath)}");
-        }
-        else
-        {
-            ShowOsd("Không thể chụp ảnh màn hình");
-        }
+        ShowOsd(rc == 0 ? "Đã chụp ảnh" : "Lỗi chụp ảnh", Path.GetFileName(outPath));
     }
 
     [RelayCommand]
     private void RetryLastMedia()
     {
         if (!string.IsNullOrWhiteSpace(CurrentUri))
-        {
             OpenUriAndPlay(CurrentUri, addToPlaylist: false);
-        }
         else
-        {
             DismissError();
-        }
     }
 
     [RelayCommand]

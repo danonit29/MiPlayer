@@ -942,3 +942,72 @@ pub unsafe extern "C" fn miplayer_set_spu_track(
         })
     }
 }
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn miplayer_set_video_adjust(
+    handle: *mut MiPlayerController,
+    enabled: i32,
+    contrast: c_float,
+    brightness: c_float,
+    saturation: c_float,
+    gamma: c_float,
+) -> i32 {
+    unsafe {
+        run_with_handle(handle, |ctrl| {
+            let dp_guard = ctrl
+                .data_plane
+                .lock()
+                .map_err(|_| MiError::InvalidState("lock error".into()))?;
+            if let Some(dp) = dp_guard.as_ref() {
+                dp.set_video_adjust(enabled != 0, contrast, brightness, saturation, gamma)?;
+            }
+            Ok(())
+        })
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn miplayer_playlist_save_m3u(
+    handle: *mut MiPlayerController,
+    out_path_utf8: *const c_char,
+) -> i32 {
+    unsafe {
+        run_with_handle(handle, |ctrl| {
+            let path_str = cstr_to_string(out_path_utf8)?;
+            let items = ctrl
+                .playlist
+                .lock()
+                .map_err(|_| MiError::InvalidState("playlist lock error".into()))?
+                .items()
+                .to_vec();
+
+            let mut out = String::from("#EXTM3U\n");
+            for item in items {
+                let secs = if item.duration_ms > 0 {
+                    item.duration_ms / 1000
+                } else {
+                    -1
+                };
+                out.push_str(&format!("#EXTINF:{secs},{}\n{}\n", item.title, item.uri));
+            }
+
+            let target = Path::new(&path_str);
+            let tmp_path = target.with_file_name(format!(
+                "{}.tmp_{}",
+                target
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("playlist"),
+                std::process::id()
+            ));
+            fs::write(&tmp_path, out.as_bytes())
+                .map_err(|e| MiError::IoError(format!("Failed writing M3U temp file: {e}")))?;
+            if target.exists() {
+                let _ = fs::remove_file(target);
+            }
+            fs::rename(&tmp_path, target)
+                .map_err(|e| MiError::IoError(format!("Failed saving M3U: {e}")))?;
+            Ok(())
+        })
+    }
+}

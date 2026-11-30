@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using MiPlayer.UI.Models;
 using MiPlayer.UI.ViewModels;
 
 namespace MiPlayer.UI.Views;
@@ -15,6 +16,8 @@ public partial class MainWindow : Window
     private OverlayHudWindow? _overlayHud;
     private readonly DispatcherTimer _hudHideTimer;
     private WindowState _previousWindowState = WindowState.Normal;
+    private double _normalWidth = 1220;
+    private double _normalHeight = 750;
     private bool _isShuttingDown;
     private bool _isClosingConfirmed;
 
@@ -54,6 +57,10 @@ public partial class MainWindow : Window
         {
             ApplyFullscreenTransition(_viewModel.IsFullscreen);
         }
+        else if (e.PropertyName == nameof(MainWindowViewModel.IsMiniPlayer))
+        {
+            ApplyMiniPlayerTransition(_viewModel.IsMiniPlayer);
+        }
     }
 
     private void ApplyFullscreenTransition(bool fullscreen)
@@ -69,6 +76,30 @@ public partial class MainWindow : Window
             _hudHideTimer.Stop();
             _overlayHud?.Hide();
             WindowState = _previousWindowState;
+        }
+    }
+
+    private void ApplyMiniPlayerTransition(bool mini)
+    {
+        if (mini)
+        {
+            if (WindowState == WindowState.Normal)
+            {
+                _normalWidth = Bounds.Width > 500 ? Bounds.Width : 1220;
+                _normalHeight = Bounds.Height > 400 ? Bounds.Height : 750;
+            }
+            WindowState = WindowState.Normal;
+            MinWidth = 360;
+            MinHeight = 230;
+            Width = 480;
+            Height = 300;
+        }
+        else
+        {
+            MinWidth = 860;
+            MinHeight = 560;
+            Width = _normalWidth;
+            Height = _normalHeight;
         }
     }
 
@@ -90,9 +121,8 @@ public partial class MainWindow : Window
         var hud = EnsureOverlayHud();
         RepositionFullscreenHud();
         if (!hud.IsVisible)
-        {
             hud.Show(this);
-        }
+
         _hudHideTimer.Stop();
         _hudHideTimer.Start();
     }
@@ -119,11 +149,33 @@ public partial class MainWindow : Window
         _overlayHud.Position = new PixelPoint(x, y);
     }
 
+    private void OnTitleBarPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            if (e.ClickCount == 2)
+            {
+                WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+            }
+            else
+            {
+                BeginMoveDrag(e);
+            }
+        }
+    }
+
+    private void OnMinimizeClick(object? sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+
+    private void OnMaximizeClick(object? sender, RoutedEventArgs e) =>
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+
+    private void OnCloseClick(object? sender, RoutedEventArgs e) => Close();
+
     private void OnViewportPointerPressed(object? sender, PointerPressedEventArgs e)
     {
         if (e.ClickCount == 2 && _viewModel.HasActiveMedia)
         {
-            _viewModel.IsFullscreen = !_viewModel.IsFullscreen;
+            _viewModel.ToggleFullscreenCommand.Execute(null);
             e.Handled = true;
             return;
         }
@@ -136,15 +188,12 @@ public partial class MainWindow : Window
     private void OnViewportPointerMoved(object? sender, PointerEventArgs e)
     {
         if (_viewModel.IsFullscreen)
-        {
             WakeFullscreenHud();
-        }
     }
 
     private void OnViewportPointerWheelChanged(object? sender, PointerWheelEventArgs e)
     {
-        int delta = e.Delta.Y > 0 ? 5 : -5;
-        _viewModel.AdjustVolumeBy(delta);
+        _viewModel.AdjustVolumeBy(e.Delta.Y > 0 ? 5 : -5);
         e.Handled = true;
     }
 
@@ -162,6 +211,18 @@ public partial class MainWindow : Window
                     return;
                 case Key.U:
                     _ = OpenNetworkUrlAsync();
+                    e.Handled = true;
+                    return;
+                case Key.P:
+                    _viewModel.ToggleSidebarCommand.Execute(null);
+                    e.Handled = true;
+                    return;
+                case Key.S:
+                    _viewModel.TakeSnapshotCommand.Execute(null);
+                    e.Handled = true;
+                    return;
+                case Key.T:
+                    _viewModel.ToggleAlwaysOnTopCommand.Execute(null);
                     e.Handled = true;
                     return;
                 case Key.Left:
@@ -182,11 +243,11 @@ public partial class MainWindow : Window
                 e.Handled = true;
                 break;
             case Key.Left:
-                _viewModel.AdjustSeekBySeconds(-5);
+                _viewModel.AdjustSeekBySeconds(-10);
                 e.Handled = true;
                 break;
             case Key.Right:
-                _viewModel.AdjustSeekBySeconds(5);
+                _viewModel.AdjustSeekBySeconds(10);
                 e.Handled = true;
                 break;
             case Key.Up:
@@ -204,6 +265,18 @@ public partial class MainWindow : Window
             case Key.F:
             case Key.F11:
                 _viewModel.ToggleFullscreenCommand.Execute(null);
+                e.Handled = true;
+                break;
+            case Key.T:
+                _viewModel.ToggleTheaterModeCommand.Execute(null);
+                e.Handled = true;
+                break;
+            case Key.S:
+                _viewModel.CycleSubtitleTrackCommand.Execute(null);
+                e.Handled = true;
+                break;
+            case Key.A:
+                _viewModel.CycleAudioTrackCommand.Execute(null);
                 e.Handled = true;
                 break;
             case Key.Escape when _viewModel.IsFullscreen:
@@ -242,24 +315,20 @@ public partial class MainWindow : Window
             .ToList();
 
         if (paths.Count > 0)
-        {
             _viewModel.OpenMediaFiles(paths);
-        }
     }
 
     private void OnOpenFileClick(object? sender, RoutedEventArgs e) => _ = OpenFilesAsync(addToQueueOnly: false);
-
     private void OnAddToPlaylistClick(object? sender, RoutedEventArgs e) => _ = OpenFilesAsync(addToQueueOnly: true);
-
     private void OnOpenUrlClick(object? sender, RoutedEventArgs e) => _ = OpenNetworkUrlAsync();
-
     private void OnOpenSubtitleClick(object? sender, RoutedEventArgs e) => _ = OpenSubtitleAsync();
+    private void OnSavePlaylistM3uClick(object? sender, RoutedEventArgs e) => _ = SavePlaylistM3uAsync();
 
     private void OnPlaylistDoubleTapped(object? sender, TappedEventArgs e)
     {
-        if (PlaylistListBox.SelectedIndex >= 0)
+        if (PlaylistListBox.SelectedItem is PlaylistItemDto item)
         {
-            _viewModel.PlayPlaylistIndexCommand.Execute(PlaylistListBox.SelectedIndex);
+            _viewModel.PlayPlaylistItemCommand.Execute(item);
         }
     }
 
@@ -294,13 +363,23 @@ public partial class MainWindow : Window
             return;
 
         if (addToQueueOnly && _viewModel.HasActiveMedia)
-        {
             _viewModel.EnqueueMediaFiles(paths);
-        }
         else
-        {
             _viewModel.OpenMediaFiles(paths);
-        }
+    }
+
+    private async Task SavePlaylistM3uAsync()
+    {
+        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Lưu danh sách phát M3U8",
+            SuggestedFileName = "MiPlayer_Playlist.m3u8",
+            DefaultExtension = "m3u8"
+        });
+
+        string? path = file?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(path))
+            _viewModel.SavePlaylistM3u(path);
     }
 
     private async Task OpenNetworkUrlAsync()
@@ -308,9 +387,7 @@ public partial class MainWindow : Window
         var dlg = new OpenUrlDialog();
         bool confirmed = await dlg.ShowDialog<bool>(this);
         if (confirmed && !string.IsNullOrWhiteSpace(dlg.ResultUrl))
-        {
             _viewModel.OpenUriAndPlay(dlg.ResultUrl, addToPlaylist: true);
-        }
     }
 
     private async Task OpenSubtitleAsync()
@@ -331,9 +408,7 @@ public partial class MainWindow : Window
 
         string? path = files.FirstOrDefault()?.TryGetLocalPath();
         if (!string.IsNullOrWhiteSpace(path))
-        {
             _viewModel.LoadSubtitleFromPath(path);
-        }
     }
 
     protected override void OnClosing(WindowClosingEventArgs e)
@@ -350,8 +425,6 @@ public partial class MainWindow : Window
 
         if (_viewModel.HasActiveMedia && !_isShuttingDown)
         {
-            // Dispose LibVLC on a background thread while keeping the Win32 UI message pump alive
-            // so Direct3D11 vout SendMessage calls during libvlc_media_player_stop never deadlock.
             _isShuttingDown = true;
             e.Cancel = true;
             Task.Run(() => _viewModel.Dispose()).ContinueWith(_ =>

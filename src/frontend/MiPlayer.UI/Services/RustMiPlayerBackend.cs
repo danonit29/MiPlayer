@@ -167,6 +167,12 @@ public sealed class RustMiPlayerBackend : IMiPlayerBackend
     public int SetSubtitleTrack(int trackId) =>
         _disposed ? -1 : MiPlayerNative.SetSpuTrack(_handle, trackId);
 
+    public int SetVideoAdjust(bool enabled, float contrast, float brightness, float saturation, float gamma) =>
+        _disposed ? -1 : MiPlayerNative.SetVideoAdjust(_handle, enabled ? 1 : 0, contrast, brightness, saturation, gamma);
+
+    public int PlaylistSaveM3u(string outPath) =>
+        _disposed ? -1 : MiPlayerNative.PlaylistSaveM3u(_handle, outPath);
+
     public void Dispose()
     {
         if (_disposed)

@@ -179,6 +179,18 @@ public static partial class MiPlayerNative
     [LibraryImport(DllName, EntryPoint = "miplayer_set_spu_track")]
     public static partial int SetSpuTrack(SafeMiPlayerHandle handle, int trackId);
 
+    [LibraryImport(DllName, EntryPoint = "miplayer_set_video_adjust")]
+    public static partial int SetVideoAdjust(
+        SafeMiPlayerHandle handle,
+        int enabled,
+        float contrast,
+        float brightness,
+        float saturation,
+        float gamma);
+
+    [LibraryImport(DllName, EntryPoint = "miplayer_playlist_save_m3u", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial int PlaylistSaveM3u(SafeMiPlayerHandle handle, string outPath);
+
     public static string ConsumeRustString(nint ptr)
     {
         if (ptr == nint.Zero)
