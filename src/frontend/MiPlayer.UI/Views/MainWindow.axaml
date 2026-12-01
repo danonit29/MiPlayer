@@ -197,60 +197,38 @@
                                HorizontalAlignment="Stretch"
                                VerticalAlignment="Stretch"/>
 
-        <!-- HOME / WELCOME STATE (Modern Landing + Recent Media Cards) -->
+        <!-- HOME / WELCOME STATE (Logo + Recent Media Unified Card) -->
         <ScrollViewer IsVisible="{Binding IsWelcomeVisible}"
                       VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled">
-          <Grid RowDefinitions="Auto,Auto" MaxWidth="740" Margin="28,24" RowSpacing="18"
-                HorizontalAlignment="Center" VerticalAlignment="Center">
-            <Border Grid.Row="0" CornerRadius="18" BorderBrush="#2B2B30" BorderThickness="1" Padding="30,26">
-              <Border.Background>
-                <RadialGradientBrush Center="50%,12%" GradientOrigin="50%,10%" RadiusX="72%" RadiusY="82%">
-                  <GradientStop Color="#450D16" Offset="0"/>
-                  <GradientStop Color="#161618" Offset="0.65"/>
-                  <GradientStop Color="#0D0D0F" Offset="1"/>
-                </RadialGradientBrush>
-              </Border.Background>
+          <Border MaxWidth="680" MinWidth="460" Margin="28,24"
+                  HorizontalAlignment="Center" VerticalAlignment="Center"
+                  CornerRadius="18" BorderBrush="#2B2B30" BorderThickness="1" Padding="28,26">
+            <Border.Background>
+              <RadialGradientBrush Center="50%,15%" GradientOrigin="50%,12%" RadiusX="72%" RadiusY="85%">
+                <GradientStop Color="#450D16" Offset="0"/>
+                <GradientStop Color="#161618" Offset="0.62"/>
+                <GradientStop Color="#0D0D0F" Offset="1"/>
+              </RadialGradientBrush>
+            </Border.Background>
 
-              <StackPanel Spacing="14" HorizontalAlignment="Center">
-                <Border Width="68" Height="68" CornerRadius="34" Background="#28FF2638" HorizontalAlignment="Center">
-                  <Border Width="52" Height="52" CornerRadius="26" Background="#FF2638" HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <PathIcon Data="M8 5v14l11-7z" Width="22" Height="22" Foreground="White" Margin="3,0,0,0"/>
+            <StackPanel Spacing="20">
+              <!-- Minimal Brand Logo -->
+              <StackPanel Spacing="10" HorizontalAlignment="Center">
+                <Border Width="72" Height="72" CornerRadius="36" Background="#28FF2638" HorizontalAlignment="Center">
+                  <Border Width="54" Height="54" CornerRadius="27" Background="#FF2638" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <PathIcon Data="M8 5v14l11-7z" Width="23" Height="23" Foreground="White" Margin="3,0,0,0"/>
                   </Border>
                 </Border>
-
-                <TextBlock Text="Chào mừng đến với MiPlayer" FontSize="23" FontWeight="Bold"
-                           Foreground="#F5F5F5" HorizontalAlignment="Center" TextAlignment="Center"/>
-                <TextBlock Text="Phong cách Cinematic Dark • Hiệu năng Rust Control Plane &amp; LibVLC Native GPU"
-                           FontSize="12" Foreground="#9CA3AF" HorizontalAlignment="Center"
-                           TextWrapping="Wrap" TextAlignment="Center"/>
-
-                <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center" Margin="0,6,0,2">
-                  <Button Classes="PrimaryRedBtn" Click="OnOpenFileClick">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                      <PathIcon Data="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"
-                                Width="14" Height="14"/>
-                      <TextBlock Text="Chọn Video / Âm thanh" VerticalAlignment="Center"/>
-                    </StackPanel>
-                  </Button>
-                  <Button Classes="ElevatedBtn" Content="Phát Link Mạng (URL)" Click="OnOpenUrlClick"
-                          Padding="18,9" FontSize="13"/>
-                </StackPanel>
-
-                <Grid Margin="0,4,0,0" MaxWidth="520">
-                  <Rectangle Stroke="#2B2B30" StrokeThickness="1" StrokeDashArray="4,3" RadiusX="10" RadiusY="10" Fill="#121215"/>
-                  <TextBlock Text="Kéo thả tệp video (.mp4, .mkv, .avi), nhạc (.mp3, .flac), playlist (.m3u8) hay phụ đề (.srt) vào đây"
-                             FontSize="12" Foreground="#9CA3AF" TextWrapping="Wrap" TextAlignment="Center" Margin="14,9"/>
-                </Grid>
+                <TextBlock Text="MiPlayer" FontSize="22" FontWeight="Bold"
+                           Foreground="#F5F5F5" HorizontalAlignment="Center"/>
               </StackPanel>
-            </Border>
 
-            <!-- Recent Media Cards -->
-            <Border Grid.Row="1" Background="#161618" BorderBrush="#2B2B30" BorderThickness="1"
-                    CornerRadius="14" Padding="16" IsVisible="{Binding !IsRecentEmpty}">
-              <StackPanel Spacing="10">
+              <!-- Recent Media List (Unified inside the Logo Card) -->
+              <StackPanel Spacing="10" IsVisible="{Binding !IsRecentEmpty}">
+                <Border Height="1" Background="#2B2B30"/>
                 <TextBlock Text="Đã xem gần đây" FontSize="13" FontWeight="SemiBold" Foreground="#F5F5F5"/>
-                <ItemsControl ItemsSource="{Binding RecentItems}" MaxHeight="176">
+                <ItemsControl ItemsSource="{Binding RecentItems}" MaxHeight="240">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="models:RecentMediaDto">
                       <Button Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OpenRecentItemCommand}"
@@ -286,8 +264,8 @@
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
               </StackPanel>
-            </Border>
-          </Grid>
+            </StackPanel>
+          </Border>
         </ScrollViewer>
 
         <!-- AUDIO-ONLY MODE -->
