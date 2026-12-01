@@ -31,6 +31,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly bool _requireHwndHandshake;
     private nint _attachedHwnd;
     private (string Uri, bool AddToPlaylist)? _pendingStart;
+    private string? _lastStoppedUri;
+    private long _lastStoppedTimeMs;
+    private long? _pendingResumeSeekMs;
     private bool _disposed;
 
     public MainWindowViewModel() : this(new RustMiPlayerBackend(), startTimers: true)
@@ -536,7 +539,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (!HasActiveMedia)
             return;
         var snap = _backend.GetSnapshot();
-        long targetMs = Math.Clamp(snap.TimeMs + deltaSeconds * 1000L, 0, Math.Max(snap.DurationMs, snap.TimeMs + deltaSeconds * 1000L));
+        long maxMs = snap.DurationMs > 0 ? Math.Max(0, snap.DurationMs - 200) : long.MaxValue;
+        long targetMs = Math.Clamp(snap.TimeMs + deltaSeconds * 1000L, 0, maxMs);
         _backend.SeekTimeMs(targetMs);
         string icon = deltaSeconds >= 0
             ? "M4 18l8.5-6L4 6v12zm9-12v12l8.5-6L13 6z"
@@ -628,6 +632,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 HasError = true;
                 string err = _backend.GetLastError();
                 ErrorMessage = string.IsNullOrWhiteSpace(err) ? "Không thể giải mã hoặc kết nối tới nguồn media." : err;
+            }
+
+            // Resume position after Stop -> Play
+            if (IsPlaying && _pendingResumeSeekMs is { } resumeMs)
+            {
+                _pendingResumeSeekMs = null;
+                _backend.SeekTimeMs(resumeMs);
+                ShowOsd(FormatDuration(resumeMs), "Tiếp tục từ chỗ dừng");
             }
 
             // A-B Repeat enforcement
@@ -735,10 +747,22 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void TogglePlayPause()
     {
-        if (!HasActiveMedia && _allPlaylistItems.Count > 0)
+        if (!HasActiveMedia)
         {
-            PlayPlaylistIndex(0);
-            return;
+            if (!string.IsNullOrWhiteSpace(CurrentUri)
+                && CurrentUri == _lastStoppedUri
+                && _lastStoppedTimeMs > 0)
+            {
+                _pendingResumeSeekMs = _lastStoppedTimeMs;
+                _lastStoppedTimeMs = 0;
+                OpenUriAndPlay(CurrentUri, addToPlaylist: false);
+                return;
+            }
+            if (_allPlaylistItems.Count > 0)
+            {
+                PlayPlaylistIndex(0);
+                return;
+            }
         }
         _backend.TogglePlayPause();
     }
@@ -746,6 +770,21 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void Stop()
     {
+        var snap = _backend.GetSnapshot();
+        if (!string.IsNullOrWhiteSpace(CurrentUri)
+            && snap.TimeMs > 500
+            && (snap.DurationMs <= 0 || snap.TimeMs < snap.DurationMs - 1500))
+        {
+            _lastStoppedUri = CurrentUri;
+            _lastStoppedTimeMs = snap.TimeMs;
+        }
+        else
+        {
+            _lastStoppedUri = null;
+            _lastStoppedTimeMs = 0;
+        }
+
+        _pendingResumeSeekMs = null;
         _backend.Stop();
         RepeatPointAMs = null;
         RepeatPointBMs = null;

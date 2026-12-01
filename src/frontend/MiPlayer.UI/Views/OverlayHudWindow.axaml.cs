@@ -33,15 +33,45 @@ public partial class OverlayHudWindow : Window
 
         PointerMoved += (_, _) => UserInteracted?.Invoke(this, EventArgs.Empty);
         PointerPressed += (_, _) => UserInteracted?.Invoke(this, EventArgs.Empty);
+        AddHandler(KeyDownEvent, OnHudPreviewKeyDown, RoutingStrategies.Tunnel);
     }
 
-    protected override void OnKeyDown(KeyEventArgs e)
+    private void OnHudPreviewKeyDown(object? sender, KeyEventArgs e)
     {
-        base.OnKeyDown(e);
-        if (DataContext is MainWindowViewModel vm && e.Key is Key.Escape or Key.F11 or Key.F)
+        if (DataContext is not MainWindowViewModel vm)
+            return;
+
+        UserInteracted?.Invoke(this, EventArgs.Empty);
+        switch (e.Key)
         {
-            vm.IsFullscreen = false;
-            e.Handled = true;
+            case Key.Escape or Key.F11 or Key.F:
+                vm.IsFullscreen = false;
+                e.Handled = true;
+                break;
+            case Key.Space:
+                vm.TogglePlayPauseCommand.Execute(null);
+                e.Handled = true;
+                break;
+            case Key.Left:
+                vm.AdjustSeekBySeconds(-10);
+                e.Handled = true;
+                break;
+            case Key.Right:
+                vm.AdjustSeekBySeconds(10);
+                e.Handled = true;
+                break;
+            case Key.Up:
+                vm.AdjustVolumeBy(5);
+                e.Handled = true;
+                break;
+            case Key.Down:
+                vm.AdjustVolumeBy(-5);
+                e.Handled = true;
+                break;
+            case Key.M:
+                vm.ToggleMuteCommand.Execute(null);
+                e.Handled = true;
+                break;
         }
     }
 }

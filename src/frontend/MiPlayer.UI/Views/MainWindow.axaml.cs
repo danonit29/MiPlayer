@@ -45,6 +45,7 @@ public partial class MainWindow : Window
 
         AddHandler(DragDrop.DragOverEvent, OnWindowDragOver);
         AddHandler(DragDrop.DropEvent, OnWindowDrop);
+        AddHandler(KeyDownEvent, OnWindowPreviewKeyDown, RoutingStrategies.Tunnel);
 
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         PositionChanged += (_, _) => RepositionFullscreenHud();
@@ -197,9 +198,11 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
-    protected override void OnKeyDown(KeyEventArgs e)
+    private void OnWindowPreviewKeyDown(object? sender, KeyEventArgs e)
     {
-        base.OnKeyDown(e);
+        // Keep normal text editing and cursor navigation inside search/input boxes
+        if (e.Source is TextBox)
+            return;
 
         if (e.KeyModifiers.HasFlag(KeyModifiers.Control))
         {

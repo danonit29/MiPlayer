@@ -164,4 +164,24 @@ public sealed class MainWindowViewModelTests
         Assert.Equal(2, vm.PlaylistItems.Count);
         Assert.Equal(@"C:\Videos\sub.srt", backend.LastSubtitleLoaded);
     }
+
+    [Fact]
+    public void StopAndPlayAgain_ResumesFromLastStoppedPosition()
+    {
+        var backend = new FakeMiPlayerBackend();
+        using var vm = new MainWindowViewModel(backend, startTimers: false);
+
+        vm.OpenUriAndPlay(@"C:\Videos\movie.mp4");
+        vm.PollEngine();
+        backend.SeekTimeMs(45_000);
+
+        vm.StopCommand.Execute(null);
+        Assert.False(vm.HasActiveMedia);
+
+        // Pressing Play after Stop must resume at 45,000 ms once PlaybackState::Playing arrives
+        vm.TogglePlayPauseCommand.Execute(null);
+        vm.PollEngine();
+
+        Assert.Equal(45_000, backend.GetSnapshot().TimeMs);
+    }
 }
