@@ -10,12 +10,12 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-// LibVLC event type constants (consistent across LibVLC 3.x and 4.x)
-const LIBVLC_MEDIA_PLAYER_OPENING: c_int = 0x101;
-const LIBVLC_MEDIA_PLAYER_BUFFERING: c_int = 0x102;
-const LIBVLC_MEDIA_PLAYER_PLAYING: c_int = 0x103;
-const LIBVLC_MEDIA_PLAYER_PAUSED: c_int = 0x104;
-const LIBVLC_MEDIA_PLAYER_STOPPED: c_int = 0x105;
+// LibVLC event type constants (verified against libvlc_event_type_name across 3.x / 4.x)
+const LIBVLC_MEDIA_PLAYER_OPENING: c_int = 0x102;
+const LIBVLC_MEDIA_PLAYER_BUFFERING: c_int = 0x103;
+const LIBVLC_MEDIA_PLAYER_PLAYING: c_int = 0x104;
+const LIBVLC_MEDIA_PLAYER_PAUSED: c_int = 0x105;
+const LIBVLC_MEDIA_PLAYER_STOPPED: c_int = 0x106;
 const LIBVLC_MEDIA_PLAYER_END_REACHED: c_int = 0x109;
 const LIBVLC_MEDIA_PLAYER_ENCOUNTERED_ERROR: c_int = 0x10A;
 const LIBVLC_MEDIA_PLAYER_TIME_CHANGED: c_int = 0x10B;
@@ -179,6 +179,8 @@ unsafe extern "C" fn vlc_event_handler(event: *const LibVlcEvent, user_data: *mu
                 .store((pct.clamp(0.0, 100.0) * 100.0).round() as u32, Ordering::Release);
             if pct < 99.5 {
                 ctx.metrics.set_state(PlaybackState::Buffering);
+            } else if ctx.metrics.get_state() == PlaybackState::Buffering {
+                ctx.metrics.set_state(PlaybackState::Playing);
             }
         }
         LIBVLC_MEDIA_PLAYER_PLAYING => {
