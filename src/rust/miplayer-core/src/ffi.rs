@@ -8,6 +8,10 @@ use crate::libvlc_bridge::LibVlcDataPlane;
 use crate::parser::{find_active_cue, parse_m3u_content, parse_subtitles, SubtitleCue};
 use crate::playlist::{PlaylistEngine, RepeatMode};
 use crate::state::{AtomicPlaybackMetrics, MiPlayerSnapshot, PlaybackState};
+use crate::video_buffer::{
+    vlc_video_cleanup_cb, vlc_video_display_cb, vlc_video_format_cb, vlc_video_lock_cb,
+    vlc_video_unlock_cb, FrameNotifyFn, VideoFrameData, VideoFrameStore,
+};
 use std::ffi::{c_char, c_float, c_void, CStr, CString};
 use std::fs;
 use std::path::Path;
@@ -23,7 +27,17 @@ pub struct MiPlayerController {
     last_error: Mutex<Option<String>>,
     scheduler: TaskScheduler,
     data_plane: Mutex<Option<LibVlcDataPlane>>,
+    frame_store: Arc<VideoFrameStore>,
     pending_hwnd: Mutex<Option<usize>>,
+}
+
+impl Drop for MiPlayerController {
+    fn drop(&mut self) {
+        if let Ok(mut guard) = self.data_plane.lock() {
+            *guard = None;
+        }
+        self.frame_store.clear_notify_callback();
+    }
 }
 
 impl MiPlayerController {
@@ -57,6 +71,7 @@ impl MiPlayerController {
             last_error: Mutex::new(last_err),
             scheduler: TaskScheduler::new(),
             data_plane: Mutex::new(data_plane),
+            frame_store: Arc::new(VideoFrameStore::new()),
             pending_hwnd: Mutex::new(None),
         }
     }
@@ -99,7 +114,18 @@ impl MiPlayerController {
             MiError::EngineNotLoaded("LibVLC runtime DLL not found or failed to initialize".into())
         })?;
 
-        if let Ok(hwnd_guard) = self.pending_hwnd.lock() {
+        if self.frame_store.is_enabled() {
+            let opaque = Arc::as_ptr(&self.frame_store) as *mut c_void;
+            let _ = dp.set_hwnd(std::ptr::null_mut());
+            let _ = dp.set_video_callbacks(
+                Some(vlc_video_lock_cb),
+                Some(vlc_video_unlock_cb),
+                Some(vlc_video_display_cb),
+                opaque,
+                Some(vlc_video_format_cb),
+                Some(vlc_video_cleanup_cb),
+            );
+        } else if let Ok(hwnd_guard) = self.pending_hwnd.lock() {
             if let Some(addr) = *hwnd_guard {
                 let _ = dp.set_hwnd(addr as *mut c_void);
             }
@@ -1009,5 +1035,109 @@ pub unsafe extern "C" fn miplayer_playlist_save_m3u(
                 .map_err(|e| MiError::IoError(format!("Failed saving M3U: {e}")))?;
             Ok(())
         })
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn miplayer_enable_frame_buffer(
+    handle: *mut MiPlayerController,
+    notify_cb: Option<FrameNotifyFn>,
+    user_data: *mut c_void,
+) -> i32 {
+    unsafe {
+        run_with_handle(handle, |ctrl| {
+            ctrl.frame_store.set_notify_callback(notify_cb, user_data);
+            if let Ok(dp_guard) = ctrl.data_plane.lock() {
+                if let Some(dp) = dp_guard.as_ref() {
+                    let opaque = Arc::as_ptr(&ctrl.frame_store) as *mut c_void;
+                    let _ = dp.set_hwnd(std::ptr::null_mut());
+                    dp.set_video_callbacks(
+                        Some(vlc_video_lock_cb),
+                        Some(vlc_video_unlock_cb),
+                        Some(vlc_video_display_cb),
+                        opaque,
+                        Some(vlc_video_format_cb),
+                        Some(vlc_video_cleanup_cb),
+                    )?;
+                }
+            }
+            Ok(())
+        })
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn miplayer_disable_frame_buffer(
+    handle: *mut MiPlayerController,
+) -> i32 {
+    unsafe {
+        run_with_handle(handle, |ctrl| {
+            if let Ok(dp_guard) = ctrl.data_plane.lock() {
+                if let Some(dp) = dp_guard.as_ref() {
+                    let _ = dp.set_video_callbacks(
+                        None,
+                        None,
+                        None,
+                        std::ptr::null_mut(),
+                        None,
+                        None,
+                    );
+                }
+            }
+            ctrl.frame_store.clear_notify_callback();
+            Ok(())
+        })
+    }
+}
+
+/// Acquires latest RGBA8888 frame for Flutter Desktop PixelBuffer texture rendering.
+/// Returns 1 if a frame is available (caller must later call `miplayer_release_frame`),
+/// 0 if no frame is available yet, or negative status code on invalid handle.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn miplayer_acquire_latest_frame(
+    handle: *mut MiPlayerController,
+    out_pixels: *mut *const u8,
+    out_width: *mut u32,
+    out_height: *mut u32,
+    out_release_ctx: *mut *mut c_void,
+) -> i32 {
+    if handle.is_null()
+        || out_pixels.is_null()
+        || out_width.is_null()
+        || out_height.is_null()
+        || out_release_ctx.is_null()
+    {
+        return StatusCode::NullPointer as i32;
+    }
+    let ctrl = unsafe { &*handle };
+    let Some(frame_arc) = ctrl.frame_store.acquire_latest_frame() else {
+        unsafe {
+            *out_pixels = std::ptr::null();
+            *out_width = 0;
+            *out_height = 0;
+            *out_release_ctx = std::ptr::null_mut();
+        }
+        return 0;
+    };
+    let pixels_ptr = frame_arc.pixels.as_ptr();
+    let w = frame_arc.width;
+    let h = frame_arc.height;
+    let raw_arc = Arc::into_raw(frame_arc) as *mut c_void;
+    unsafe {
+        *out_pixels = pixels_ptr;
+        *out_width = w;
+        *out_height = h;
+        *out_release_ctx = raw_arc;
+    }
+    1
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn miplayer_release_frame(release_ctx: *mut c_void) {
+    if release_ctx.is_null() {
+        return;
+    }
+    unsafe {
+        drop(Arc::from_raw(release_ctx as *const VideoFrameData));
     }
 }

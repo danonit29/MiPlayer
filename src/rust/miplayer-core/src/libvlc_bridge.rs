@@ -124,6 +124,7 @@ type FnMediaPlayerSetPositionV3 = unsafe extern "C" fn(*mut c_void, c_float);
 type FnMediaPlayerSetPositionV4 = unsafe extern "C" fn(*mut c_void, c_float, bool) -> c_int;
 type FnMediaPlayerSetRate = unsafe extern "C" fn(*mut c_void, c_float) -> c_int;
 type FnMediaPlayerIsSeekable = unsafe extern "C" fn(*mut c_void) -> c_int;
+type FnMediaPlayerGetState = unsafe extern "C" fn(*mut c_void) -> c_int;
 
 type FnAudioGetVolume = unsafe extern "C" fn(*mut c_void) -> c_int;
 type FnAudioSetVolume = unsafe extern "C" fn(*mut c_void, c_int) -> c_int;
@@ -155,6 +156,31 @@ type FnMediaPlayerSetEq = unsafe extern "C" fn(*mut c_void, *mut c_void) -> c_in
 type FnEventAttach = unsafe extern "C" fn(*mut c_void, c_int, EventCallbackFn, *mut c_void) -> c_int;
 type FnEventDetach = unsafe extern "C" fn(*mut c_void, c_int, EventCallbackFn, *mut c_void);
 
+pub type LibVlcVideoLockCb =
+    unsafe extern "C" fn(opaque: *mut c_void, planes: *mut *mut c_void) -> *mut c_void;
+pub type LibVlcVideoUnlockCb =
+    unsafe extern "C" fn(opaque: *mut c_void, picture: *mut c_void, planes: *const *mut c_void);
+pub type LibVlcVideoDisplayCb = unsafe extern "C" fn(opaque: *mut c_void, picture: *mut c_void);
+pub type LibVlcVideoFormatCb = unsafe extern "C" fn(
+    opaque: *mut *mut c_void,
+    chroma: *mut c_char,
+    width: *mut c_uint,
+    height: *mut c_uint,
+    pitches: *mut c_uint,
+    lines: *mut c_uint,
+) -> c_uint;
+pub type LibVlcVideoCleanupCb = unsafe extern "C" fn(opaque: *mut c_void);
+
+type FnVideoSetCallbacks = unsafe extern "C" fn(
+    *mut c_void,
+    Option<LibVlcVideoLockCb>,
+    Option<LibVlcVideoUnlockCb>,
+    Option<LibVlcVideoDisplayCb>,
+    *mut c_void,
+);
+type FnVideoSetFormatCallbacks =
+    unsafe extern "C" fn(*mut c_void, Option<LibVlcVideoFormatCb>, Option<LibVlcVideoCleanupCb>);
+
 struct EventCallbackContext {
     metrics: Arc<AtomicPlaybackMetrics>,
     end_reached_pending: Arc<AtomicBool>,
@@ -177,10 +203,13 @@ unsafe extern "C" fn vlc_event_handler(event: *const LibVlcEvent, user_data: *mu
             ctx.metrics
                 .buffering_pct
                 .store((pct.clamp(0.0, 100.0) * 100.0).round() as u32, Ordering::Release);
-            if pct < 99.5 {
-                ctx.metrics.set_state(PlaybackState::Buffering);
-            } else if ctx.metrics.get_state() == PlaybackState::Buffering {
-                ctx.metrics.set_state(PlaybackState::Playing);
+            let cur_state = ctx.metrics.get_state();
+            if cur_state != PlaybackState::Paused {
+                if pct < 99.5 {
+                    ctx.metrics.set_state(PlaybackState::Buffering);
+                } else if cur_state == PlaybackState::Buffering {
+                    ctx.metrics.set_state(PlaybackState::Playing);
+                }
             }
         }
         LIBVLC_MEDIA_PLAYER_PLAYING => {
@@ -454,6 +483,37 @@ impl LibVlcDataPlane {
                 .get(b"libvlc_media_player_set_hwnd\0")
                 .map_err(|e| MiError::EngineNotLoaded(format!("set_hwnd symbol missing: {e}")))?;
             f(self.player, hwnd);
+        }
+        Ok(())
+    }
+
+    pub fn set_video_callbacks(
+        &self,
+        lock_cb: Option<LibVlcVideoLockCb>,
+        unlock_cb: Option<LibVlcVideoUnlockCb>,
+        display_cb: Option<LibVlcVideoDisplayCb>,
+        opaque: *mut c_void,
+        format_cb: Option<LibVlcVideoFormatCb>,
+        cleanup_cb: Option<LibVlcVideoCleanupCb>,
+    ) -> MiResult<()> {
+        // SAFETY: player pointer is valid; callbacks live at least as long as active playback.
+        unsafe {
+            let set_cb: libloading::Symbol<FnVideoSetCallbacks> = self
+                .lib
+                .get(b"libvlc_video_set_callbacks\0")
+                .map_err(|e| {
+                    MiError::EngineNotLoaded(format!("libvlc_video_set_callbacks missing: {e}"))
+                })?;
+            let set_fmt: libloading::Symbol<FnVideoSetFormatCallbacks> = self
+                .lib
+                .get(b"libvlc_video_set_format_callbacks\0")
+                .map_err(|e| {
+                    MiError::EngineNotLoaded(format!(
+                        "libvlc_video_set_format_callbacks missing: {e}"
+                    ))
+                })?;
+            set_cb(self.player, lock_cb, unlock_cb, display_cb, opaque);
+            set_fmt(self.player, format_cb, cleanup_cb);
         }
         Ok(())
     }
@@ -827,9 +887,18 @@ impl LibVlcDataPlane {
         info
     }
 
-    /// Synchronizes live counters (time, duration, video size, volume) from Data Plane into atomic snapshot.
+    /// Synchronizes live counters (state, time, duration, video size, volume) from Data Plane into atomic snapshot.
     pub fn sync_metrics(&self, metrics: &AtomicPlaybackMetrics) {
         unsafe {
+            if let Ok(f) = self
+                .lib
+                .get::<FnMediaPlayerGetState>(b"libvlc_media_player_get_state\0")
+            {
+                let st = f(self.player);
+                if (3..=7).contains(&st) {
+                    metrics.set_state(PlaybackState::from_u8(st as u8));
+                }
+            }
             if let Ok(f) = self
                 .lib
                 .get::<FnMediaPlayerGetTime>(b"libvlc_media_player_get_time\0")

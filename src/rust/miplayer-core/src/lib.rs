@@ -12,3 +12,4 @@ pub mod libvlc_bridge;
 pub mod parser;
 pub mod playlist;
 pub mod state;
+pub mod video_buffer;
