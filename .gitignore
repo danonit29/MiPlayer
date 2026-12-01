@@ -57,6 +57,7 @@ Frameworks
 # Ignore build dirs
 build*/
 target*/
+publish/
 contrib-*
 install-*
 xcodeproj/
