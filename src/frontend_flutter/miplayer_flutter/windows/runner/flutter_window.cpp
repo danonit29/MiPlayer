@@ -27,6 +27,8 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   host_bridge_ = std::make_unique<MiPlayerHostBridge>(
       GetHandle(), flutter_controller_->engine());
+  host_bridge_->SetFlutterViewHwnd(
+      flutter_controller_->view()->GetNativeWindow());
   host_bridge_->ApplyFramelessChrome();
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 

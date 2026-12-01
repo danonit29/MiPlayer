@@ -6,17 +6,17 @@
 #include <flutter/flutter_engine.h>
 #include <flutter/method_channel.h>
 #include <flutter/standard_method_codec.h>
-#include <flutter_plugin_registrar.h>
-#include <flutter_texture_registrar.h>
 
 #include <atomic>
 #include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
-// Bridges Win32 native capabilities (TextureRegistrar PixelBuffer rendering,
-// frameless custom chrome, drag-drop, and native file dialogs) to Flutter Dart.
+// Bridges Win32 native capabilities: D3D11 hardware-accelerated video child HWND
+// with HRGN cutout for Flutter overlays (OSD, Subtitles, Quick Settings, HUD),
+// frameless custom chrome, drag-drop, and native file dialogs.
 class MiPlayerHostBridge {
  public:
   MiPlayerHostBridge(HWND hwnd, flutter::FlutterEngine* engine);
@@ -25,33 +25,37 @@ class MiPlayerHostBridge {
   MiPlayerHostBridge(const MiPlayerHostBridge&) = delete;
   MiPlayerHostBridge& operator=(const MiPlayerHostBridge&) = delete;
 
-  // Handles relevant Win32 messages; returns a value when fully handled.
   std::optional<LRESULT> HandleWindowMessage(HWND hwnd, UINT message,
                                              WPARAM wparam,
                                              LPARAM lparam) noexcept;
 
   void ApplyFramelessChrome();
+  void SetFlutterViewHwnd(HWND view_hwnd) { flutter_view_hwnd_ = view_hwnd; }
   void DetachVideoController();
 
  private:
-  using FnEnableFrameBuffer = int32_t (*)(void*, void (*)(void*), void*);
+  using FnSetVideoHwnd = int32_t (*)(void*, void*);
   using FnDisableFrameBuffer = int32_t (*)(void*);
-  using FnAcquireLatestFrame =
-      int32_t (*)(void*, const uint8_t**, uint32_t*, uint32_t*, void**);
-  using FnReleaseFrame = void (*)(void*);
+
+  struct OverlayRect {
+    double x = 0;
+    double y = 0;
+    double w = 0;
+    double h = 0;
+  };
 
   void LoadCoreDll();
+  void CreateVideoSurface();
   void SetupMethodChannel();
   void HandleMethodCall(
       const flutter::MethodCall<flutter::EncodableValue>& call,
       std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
 
-  int64_t AttachVideoController(intptr_t controller_addr);
-  const FlutterDesktopPixelBuffer* CopyPixelBuffer(size_t width, size_t height);
-  static void __cdecl OnRustFrameReady(void* user_data);
-  static void __cdecl ReleaseRustFrame(void* release_ctx);
-  static const FlutterDesktopPixelBuffer* __cdecl PixelBufferCallback(
-      size_t width, size_t height, void* user_data);
+  void AttachVideoController(intptr_t controller_addr);
+  void UpdateVideoViewport(bool visible, double x, double y, double width,
+                           double height,
+                           const std::vector<OverlayRect>& occluders);
+  void EnsureVideoSurfaceZOrder();
 
   void SetFullscreen(bool fullscreen);
   void SetAlwaysOnTop(bool always_on_top);
@@ -62,21 +66,24 @@ class MiPlayerHostBridge {
   flutter::EncodableValue SaveFile(const std::wstring& title,
                                    const std::wstring& default_name,
                                    const std::wstring& filter);
+  void NotifyDroppedFiles(HDROP hdrop);
+
+  static LRESULT CALLBACK VideoWndProc(HWND hwnd, UINT message, WPARAM wparam,
+                                       LPARAM lparam);
 
   HWND hwnd_;
+  HWND flutter_view_hwnd_ = nullptr;
+  HWND video_hwnd_ = nullptr;
   flutter::FlutterEngine* engine_;
-  FlutterDesktopTextureRegistrarRef texture_registrar_ = nullptr;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
-  int64_t texture_id_ = -1;
 
   HMODULE core_dll_ = nullptr;
-  FnEnableFrameBuffer fn_enable_fb_ = nullptr;
+  FnSetVideoHwnd fn_set_video_hwnd_ = nullptr;
   FnDisableFrameBuffer fn_disable_fb_ = nullptr;
-  FnAcquireLatestFrame fn_acquire_frame_ = nullptr;
-  static FnReleaseFrame s_release_frame_fn_;
 
   std::atomic<void*> controller_ptr_{nullptr};
-  std::atomic<bool> alive_{true};
+  bool video_visible_ = false;
+  ULONGLONG last_hover_tick_ = 0;
 
   bool is_fullscreen_ = false;
   WINDOWPLACEMENT saved_placement_{sizeof(WINDOWPLACEMENT)};

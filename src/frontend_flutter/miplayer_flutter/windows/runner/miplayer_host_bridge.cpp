@@ -3,9 +3,10 @@
 #include <commdlg.h>
 #include <dwmapi.h>
 #include <shellapi.h>
+#include <windowsx.h>
 
 #include <algorithm>
-#include <vector>
+#include <cmath>
 
 #ifndef DWMWA_USE_IMMERSIVE_DARK_MODE
 #define DWMWA_USE_IMMERSIVE_DARK_MODE 20
@@ -16,6 +17,9 @@
 #endif
 
 namespace {
+
+constexpr const wchar_t kVideoClassName[] = L"MIPLAYER_D3D11_VIDEO_SURFACE";
+bool g_video_class_registered = false;
 
 std::wstring Utf8ToWide(const std::string& utf8) {
   if (utf8.empty()) return {};
@@ -72,10 +76,21 @@ double GetDpiScale(HWND hwnd) {
   return dpi > 0 ? static_cast<double>(dpi) / 96.0 : 1.0;
 }
 
-}  // namespace
+double ReadDouble(const flutter::EncodableMap& map, const char* key,
+                  double fallback = 0.0) {
+  auto it = map.find(flutter::EncodableValue(key));
+  if (it == map.end()) return fallback;
+  if (const auto* d = std::get_if<double>(&it->second)) return *d;
+  if (const auto* i32 = std::get_if<int32_t>(&it->second)) {
+    return static_cast<double>(*i32);
+  }
+  if (const auto* i64 = std::get_if<int64_t>(&it->second)) {
+    return static_cast<double>(*i64);
+  }
+  return fallback;
+}
 
-MiPlayerHostBridge::FnReleaseFrame MiPlayerHostBridge::s_release_frame_fn_ =
-    nullptr;
+}  // namespace
 
 MiPlayerHostBridge::MiPlayerHostBridge(HWND hwnd,
                                        flutter::FlutterEngine* engine)
@@ -90,27 +105,26 @@ MiPlayerHostBridge::MiPlayerHostBridge(HWND hwnd,
   DragAcceptFiles(hwnd_, TRUE);
 
   LoadCoreDll();
+  CreateVideoSurface();
   SetupMethodChannel();
+}
+
+MiPlayerHostBridge::~MiPlayerHostBridge() {
+  DetachVideoController();
+  if (video_hwnd_) {
+    DestroyWindow(video_hwnd_);
+    video_hwnd_ = nullptr;
+  }
+  if (core_dll_) {
+    FreeLibrary(core_dll_);
+    core_dll_ = nullptr;
+  }
 }
 
 void MiPlayerHostBridge::ApplyFramelessChrome() {
   SetWindowPos(hwnd_, nullptr, 0, 0, 0, 0,
                SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER |
                    SWP_NOACTIVATE);
-}
-
-MiPlayerHostBridge::~MiPlayerHostBridge() {
-  alive_.store(false, std::memory_order_release);
-  DetachVideoController();
-  if (texture_registrar_ && texture_id_ >= 0) {
-    FlutterDesktopTextureRegistrarUnregisterExternalTexture(
-        texture_registrar_, texture_id_, nullptr, nullptr);
-    texture_id_ = -1;
-  }
-  if (core_dll_) {
-    FreeLibrary(core_dll_);
-    core_dll_ = nullptr;
-  }
 }
 
 void MiPlayerHostBridge::LoadCoreDll() {
@@ -126,46 +140,53 @@ void MiPlayerHostBridge::LoadCoreDll() {
   if (!core_dll_) {
     core_dll_ = LoadLibraryW(L"miplayer_core.dll");
   }
-  if (!core_dll_) {
-    return;
-  }
+  if (!core_dll_) return;
 
-  fn_enable_fb_ = reinterpret_cast<FnEnableFrameBuffer>(
-      GetProcAddress(core_dll_, "miplayer_enable_frame_buffer"));
+  fn_set_video_hwnd_ = reinterpret_cast<FnSetVideoHwnd>(
+      GetProcAddress(core_dll_, "miplayer_set_video_hwnd"));
   fn_disable_fb_ = reinterpret_cast<FnDisableFrameBuffer>(
       GetProcAddress(core_dll_, "miplayer_disable_frame_buffer"));
-  fn_acquire_frame_ = reinterpret_cast<FnAcquireLatestFrame>(
-      GetProcAddress(core_dll_, "miplayer_acquire_latest_frame"));
-  s_release_frame_fn_ = reinterpret_cast<FnReleaseFrame>(
-      GetProcAddress(core_dll_, "miplayer_release_frame"));
+}
+
+void MiPlayerHostBridge::CreateVideoSurface() {
+  if (!g_video_class_registered) {
+    WNDCLASSEXW wc{};
+    wc.cbSize = sizeof(wc);
+    wc.style = CS_DBLCLKS | CS_HREDRAW | CS_VREDRAW;
+    wc.lpfnWndProc = &MiPlayerHostBridge::VideoWndProc;
+    wc.hInstance = GetModuleHandle(nullptr);
+    wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
+    wc.hbrBackground = CreateSolidBrush(RGB(0, 0, 0));
+    wc.lpszClassName = kVideoClassName;
+    RegisterClassExW(&wc);
+    g_video_class_registered = true;
+  }
+
+  video_hwnd_ = CreateWindowExW(
+      0, kVideoClassName, L"", WS_CHILD | WS_CLIPSIBLINGS, 0, 0, 0, 0, hwnd_,
+      nullptr, GetModuleHandle(nullptr), this);
+  if (video_hwnd_) {
+    DragAcceptFiles(video_hwnd_, TRUE);
+  }
 }
 
 void MiPlayerHostBridge::SetupMethodChannel() {
   if (!engine_) return;
 
-  FlutterDesktopPluginRegistrarRef registrar_ref =
-      engine_->GetRegistrarForPlugin("MiPlayerHostBridge");
-  if (registrar_ref) {
-    texture_registrar_ =
-        FlutterDesktopRegistrarGetTextureRegistrar(registrar_ref);
-  }
-
   channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
       engine_->messenger(), "com.miplayer/host",
       &flutter::StandardMethodCodec::GetInstance());
 
-  channel_->SetMethodCallHandler(
-      [this](const auto& call, auto result) {
-        HandleMethodCall(call, std::move(result));
-      });
+  channel_->SetMethodCallHandler([this](const auto& call, auto result) {
+    HandleMethodCall(call, std::move(result));
+  });
 }
 
 void MiPlayerHostBridge::HandleMethodCall(
     const flutter::MethodCall<flutter::EncodableValue>& call,
     std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
   const std::string& method = call.method_name();
-  const auto* args =
-      std::get_if<flutter::EncodableMap>(call.arguments());
+  const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
 
   if (method == "attachVideoController") {
     int64_t addr = 0;
@@ -179,14 +200,52 @@ void MiPlayerHostBridge::HandleMethodCall(
         }
       }
     }
-    const int64_t tex_id =
-        AttachVideoController(static_cast<intptr_t>(addr));
-    result->Success(flutter::EncodableValue(tex_id));
+    AttachVideoController(static_cast<intptr_t>(addr));
+    result->Success(flutter::EncodableValue(static_cast<int64_t>(-1)));
     return;
   }
 
   if (method == "detachVideoController") {
     DetachVideoController();
+    result->Success(flutter::EncodableValue(true));
+    return;
+  }
+
+  if (method == "updateVideoViewport") {
+    bool visible = false;
+    double x = 0, y = 0, w = 0, h = 0;
+    std::vector<OverlayRect> occluders;
+    if (args) {
+      auto vis_it = args->find(flutter::EncodableValue("visible"));
+      if (vis_it != args->end() &&
+          std::holds_alternative<bool>(vis_it->second)) {
+        visible = std::get<bool>(vis_it->second);
+      }
+      x = ReadDouble(*args, "x");
+      y = ReadDouble(*args, "y");
+      w = ReadDouble(*args, "width");
+      h = ReadDouble(*args, "height");
+      auto occ_it = args->find(flutter::EncodableValue("occluders"));
+      if (occ_it != args->end()) {
+        if (const auto* list =
+                std::get_if<flutter::EncodableList>(&occ_it->second)) {
+          for (const auto& entry : *list) {
+            if (const auto* rect_map =
+                    std::get_if<flutter::EncodableMap>(&entry)) {
+              OverlayRect r;
+              r.x = ReadDouble(*rect_map, "x");
+              r.y = ReadDouble(*rect_map, "y");
+              r.w = ReadDouble(*rect_map, "w");
+              r.h = ReadDouble(*rect_map, "h");
+              if (r.w > 1.0 && r.h > 1.0) {
+                occluders.push_back(r);
+              }
+            }
+          }
+        }
+      }
+    }
+    UpdateVideoViewport(visible, x, y, w, h, occluders);
     result->Success(flutter::EncodableValue(true));
     return;
   }
@@ -284,7 +343,8 @@ void MiPlayerHostBridge::HandleMethodCall(
     bool allow_multiple = true;
     if (args) {
       auto t_it = args->find(flutter::EncodableValue("title"));
-      if (t_it != args->end() && std::holds_alternative<std::string>(t_it->second)) {
+      if (t_it != args->end() &&
+          std::holds_alternative<std::string>(t_it->second)) {
         title = Utf8ToWide(std::get<std::string>(t_it->second));
       }
       auto m_it = args->find(flutter::EncodableValue("allowMultiple"));
@@ -302,11 +362,13 @@ void MiPlayerHostBridge::HandleMethodCall(
     std::wstring def_name = L"playlist.m3u8";
     if (args) {
       auto t_it = args->find(flutter::EncodableValue("title"));
-      if (t_it != args->end() && std::holds_alternative<std::string>(t_it->second)) {
+      if (t_it != args->end() &&
+          std::holds_alternative<std::string>(t_it->second)) {
         title = Utf8ToWide(std::get<std::string>(t_it->second));
       }
       auto n_it = args->find(flutter::EncodableValue("defaultName"));
-      if (n_it != args->end() && std::holds_alternative<std::string>(n_it->second)) {
+      if (n_it != args->end() &&
+          std::holds_alternative<std::string>(n_it->second)) {
         def_name = Utf8ToWide(std::get<std::string>(n_it->second));
       }
     }
@@ -317,84 +379,81 @@ void MiPlayerHostBridge::HandleMethodCall(
   result->NotImplemented();
 }
 
-int64_t MiPlayerHostBridge::AttachVideoController(intptr_t controller_addr) {
-  if (!texture_registrar_ || !fn_enable_fb_ || !fn_acquire_frame_ ||
-      controller_addr == 0) {
-    return -1;
-  }
-
-  if (texture_id_ < 0) {
-    FlutterDesktopTextureInfo info{};
-    info.type = kFlutterDesktopPixelBufferTexture;
-    info.pixel_buffer_config.callback =
-        &MiPlayerHostBridge::PixelBufferCallback;
-    info.pixel_buffer_config.user_data = this;
-    texture_id_ = FlutterDesktopTextureRegistrarRegisterExternalTexture(
-        texture_registrar_, &info);
-  }
-
+void MiPlayerHostBridge::AttachVideoController(intptr_t controller_addr) {
+  if (controller_addr == 0 || !video_hwnd_) return;
   void* ptr = reinterpret_cast<void*>(controller_addr);
   controller_ptr_.store(ptr, std::memory_order_release);
-  fn_enable_fb_(ptr, &MiPlayerHostBridge::OnRustFrameReady, this);
-  return texture_id_;
+  if (fn_disable_fb_) {
+    fn_disable_fb_(ptr);
+  }
+  if (fn_set_video_hwnd_) {
+    fn_set_video_hwnd_(ptr, video_hwnd_);
+  }
 }
 
 void MiPlayerHostBridge::DetachVideoController() {
   void* ptr = controller_ptr_.exchange(nullptr, std::memory_order_acq_rel);
-  if (ptr && fn_disable_fb_) {
-    fn_disable_fb_(ptr);
+  if (ptr) {
+    if (fn_disable_fb_) {
+      fn_disable_fb_(ptr);
+    }
+    if (fn_set_video_hwnd_) {
+      fn_set_video_hwnd_(ptr, nullptr);
+    }
   }
 }
 
-void __cdecl MiPlayerHostBridge::OnRustFrameReady(void* user_data) {
-  auto* self = static_cast<MiPlayerHostBridge*>(user_data);
-  if (!self || !self->alive_.load(std::memory_order_acquire)) {
+void MiPlayerHostBridge::UpdateVideoViewport(
+    bool visible, double x, double y, double width, double height,
+    const std::vector<OverlayRect>& occluders) {
+  if (!video_hwnd_) return;
+  video_visible_ = visible && width > 2.0 && height > 2.0;
+
+  if (!video_visible_) {
+    ShowWindow(video_hwnd_, SW_HIDE);
+    SetWindowRgn(video_hwnd_, nullptr, FALSE);
     return;
   }
-  if (self->texture_registrar_ && self->texture_id_ >= 0) {
-    FlutterDesktopTextureRegistrarMarkExternalTextureFrameAvailable(
-        self->texture_registrar_, self->texture_id_);
+
+  const double scale = GetDpiScale(hwnd_);
+  const int px_x = static_cast<int>(std::lround(x * scale));
+  const int px_y = static_cast<int>(std::lround(y * scale));
+  const int px_w = (std::max)(1, static_cast<int>(std::lround(width * scale)));
+  const int px_h = (std::max)(1, static_cast<int>(std::lround(height * scale)));
+
+  SetWindowPos(video_hwnd_, HWND_TOP, px_x, px_y, px_w, px_h,
+               SWP_NOACTIVATE | SWP_SHOWWINDOW);
+
+  if (occluders.empty()) {
+    SetWindowRgn(video_hwnd_, nullptr, TRUE);
+    return;
+  }
+
+  HRGN full_rgn = CreateRectRgn(0, 0, px_w, px_h);
+  for (const auto& r : occluders) {
+    const int left = (std::max)(0, static_cast<int>(std::floor(r.x * scale)));
+    const int top = (std::max)(0, static_cast<int>(std::floor(r.y * scale)));
+    const int right =
+        (std::min)(px_w, static_cast<int>(std::ceil((r.x + r.w) * scale)));
+    const int bottom =
+        (std::min)(px_h, static_cast<int>(std::ceil((r.y + r.h) * scale)));
+    if (right > left && bottom > top) {
+      HRGN cut = CreateRectRgn(left, top, right, bottom);
+      CombineRgn(full_rgn, full_rgn, cut, RGN_DIFF);
+      DeleteObject(cut);
+    }
+  }
+  // OS assumes ownership of full_rgn on success
+  if (!SetWindowRgn(video_hwnd_, full_rgn, TRUE)) {
+    DeleteObject(full_rgn);
   }
 }
 
-const FlutterDesktopPixelBuffer* __cdecl MiPlayerHostBridge::PixelBufferCallback(
-    size_t width, size_t height, void* user_data) {
-  auto* self = static_cast<MiPlayerHostBridge*>(user_data);
-  if (!self) return nullptr;
-  return self->CopyPixelBuffer(width, height);
-}
-
-void __cdecl MiPlayerHostBridge::ReleaseRustFrame(void* release_ctx) {
-  if (release_ctx && s_release_frame_fn_) {
-    s_release_frame_fn_(release_ctx);
+void MiPlayerHostBridge::EnsureVideoSurfaceZOrder() {
+  if (video_hwnd_ && video_visible_) {
+    SetWindowPos(video_hwnd_, HWND_TOP, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
   }
-}
-
-const FlutterDesktopPixelBuffer* MiPlayerHostBridge::CopyPixelBuffer(
-    size_t /*width*/, size_t /*height*/) {
-  void* ctrl = controller_ptr_.load(std::memory_order_acquire);
-  if (!ctrl || !fn_acquire_frame_ || !alive_.load(std::memory_order_acquire)) {
-    return nullptr;
-  }
-
-  const uint8_t* pixels = nullptr;
-  uint32_t w = 0;
-  uint32_t h = 0;
-  void* release_ctx = nullptr;
-
-  const int32_t has_frame =
-      fn_acquire_frame_(ctrl, &pixels, &w, &h, &release_ctx);
-  if (has_frame != 1 || !pixels || w == 0 || h == 0) {
-    return nullptr;
-  }
-
-  thread_local FlutterDesktopPixelBuffer tl_buffer{};
-  tl_buffer.buffer = pixels;
-  tl_buffer.width = static_cast<size_t>(w);
-  tl_buffer.height = static_cast<size_t>(h);
-  tl_buffer.release_callback = &MiPlayerHostBridge::ReleaseRustFrame;
-  tl_buffer.release_context = release_ctx;
-  return &tl_buffer;
 }
 
 void MiPlayerHostBridge::SetFullscreen(bool fullscreen) {
@@ -406,8 +465,7 @@ void MiPlayerHostBridge::SetFullscreen(bool fullscreen) {
     MONITORINFO mi{sizeof(MONITORINFO)};
     if (GetMonitorInfo(MonitorFromWindow(hwnd_, MONITOR_DEFAULTTOPRIMARY),
                        &mi)) {
-      SetWindowLong(hwnd_, GWL_STYLE,
-                    saved_style_ & ~WS_OVERLAPPEDWINDOW);
+      SetWindowLong(hwnd_, GWL_STYLE, saved_style_ & ~WS_OVERLAPPEDWINDOW);
       SetWindowPos(hwnd_, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top,
                    mi.rcMonitor.right - mi.rcMonitor.left,
                    mi.rcMonitor.bottom - mi.rcMonitor.top,
@@ -501,6 +559,104 @@ flutter::EncodableValue MiPlayerHostBridge::SaveFile(
   return flutter::EncodableValue(WideToUtf8(std::wstring(buffer.data())));
 }
 
+void MiPlayerHostBridge::NotifyDroppedFiles(HDROP hdrop) {
+  const UINT count = DragQueryFileW(hdrop, 0xFFFFFFFF, nullptr, 0);
+  flutter::EncodableList dropped;
+  for (UINT i = 0; i < count; ++i) {
+    const UINT len = DragQueryFileW(hdrop, i, nullptr, 0);
+    if (len > 0) {
+      std::wstring path(len + 1, L'\0');
+      DragQueryFileW(hdrop, i, path.data(), len + 1);
+      path.resize(len);
+      dropped.push_back(flutter::EncodableValue(WideToUtf8(path)));
+    }
+  }
+  DragFinish(hdrop);
+  if (channel_ && !dropped.empty()) {
+    channel_->InvokeMethod("onFilesDropped",
+                           std::make_unique<flutter::EncodableValue>(dropped));
+  }
+}
+
+LRESULT CALLBACK MiPlayerHostBridge::VideoWndProc(HWND hwnd, UINT message,
+                                                  WPARAM wparam,
+                                                  LPARAM lparam) {
+  if (message == WM_NCCREATE) {
+    auto* cs = reinterpret_cast<CREATESTRUCTW*>(lparam);
+    SetWindowLongPtrW(hwnd, GWLP_USERDATA,
+                      reinterpret_cast<LONG_PTR>(cs->lpCreateParams));
+    return TRUE;
+  }
+
+  auto* self = reinterpret_cast<MiPlayerHostBridge*>(
+      GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+  if (self) {
+    switch (message) {
+      case WM_ERASEBKGND: {
+        HDC hdc = reinterpret_cast<HDC>(wparam);
+        RECT rc{};
+        GetClientRect(hwnd, &rc);
+        FillRect(hdc, &rc, static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
+        return 1;
+      }
+
+      case WM_LBUTTONDOWN:
+        if (self->flutter_view_hwnd_) {
+          SetFocus(self->flutter_view_hwnd_);
+        }
+        if (self->channel_) {
+          self->channel_->InvokeMethod(
+              "onVideoTap", std::make_unique<flutter::EncodableValue>());
+        }
+        return 0;
+
+      case WM_LBUTTONDBLCLK:
+        if (self->channel_) {
+          self->channel_->InvokeMethod(
+              "onVideoDoubleTap", std::make_unique<flutter::EncodableValue>());
+        }
+        return 0;
+
+      case WM_MOUSEMOVE: {
+        const ULONGLONG now = GetTickCount64();
+        if (now - self->last_hover_tick_ >= 120) {
+          self->last_hover_tick_ = now;
+          if (self->channel_) {
+            self->channel_->InvokeMethod(
+                "onVideoHover", std::make_unique<flutter::EncodableValue>());
+          }
+        }
+        return 0;
+      }
+
+      case WM_MOUSEWHEEL: {
+        const int delta = GET_WHEEL_DELTA_WPARAM(wparam);
+        if (self->channel_) {
+          self->channel_->InvokeMethod(
+              "onVideoWheel",
+              std::make_unique<flutter::EncodableValue>(delta));
+        }
+        return 0;
+      }
+
+      case WM_KEYDOWN:
+      case WM_KEYUP:
+      case WM_SYSKEYDOWN:
+      case WM_SYSKEYUP:
+        if (self->flutter_view_hwnd_) {
+          SetFocus(self->flutter_view_hwnd_);
+          PostMessage(self->flutter_view_hwnd_, message, wparam, lparam);
+        }
+        return 0;
+
+      case WM_DROPFILES:
+        self->NotifyDroppedFiles(reinterpret_cast<HDROP>(wparam));
+        return 0;
+    }
+  }
+  return DefWindowProcW(hwnd, message, wparam, lparam);
+}
+
 std::optional<LRESULT> MiPlayerHostBridge::HandleWindowMessage(
     HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) noexcept {
   switch (message) {
@@ -509,9 +665,8 @@ std::optional<LRESULT> MiPlayerHostBridge::HandleWindowMessage(
         if (IsZoomed(hwnd) && !is_fullscreen_) {
           auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam);
           const UINT dpi = GetDpiForWindow(hwnd);
-          const int pad =
-              GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) +
-              GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+          const int pad = GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) +
+                          GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
           params->rgrc[0].left += pad;
           params->rgrc[0].top += pad;
           params->rgrc[0].right -= pad;
@@ -524,8 +679,7 @@ std::optional<LRESULT> MiPlayerHostBridge::HandleWindowMessage(
 
     case WM_NCHITTEST: {
       if (!is_fullscreen_ && !IsZoomed(hwnd)) {
-        const POINT pt{static_cast<LONG>(static_cast<short>(LOWORD(lparam))),
-                       static_cast<LONG>(static_cast<short>(HIWORD(lparam)))};
+        const POINT pt{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
         RECT rc{};
         GetWindowRect(hwnd, &rc);
         const int border = static_cast<int>(6 * GetDpiScale(hwnd));
@@ -554,26 +708,18 @@ std::optional<LRESULT> MiPlayerHostBridge::HandleWindowMessage(
       return 0;
     }
 
-    case WM_DROPFILES: {
-      HDROP hdrop = reinterpret_cast<HDROP>(wparam);
-      const UINT count = DragQueryFileW(hdrop, 0xFFFFFFFF, nullptr, 0);
-      flutter::EncodableList dropped;
-      for (UINT i = 0; i < count; ++i) {
-        const UINT len = DragQueryFileW(hdrop, i, nullptr, 0);
-        if (len > 0) {
-          std::wstring path(len + 1, L'\0');
-          DragQueryFileW(hdrop, i, path.data(), len + 1);
-          path.resize(len);
-          dropped.push_back(flutter::EncodableValue(WideToUtf8(path)));
-        }
-      }
-      DragFinish(hdrop);
-      if (channel_ && !dropped.empty()) {
-        channel_->InvokeMethod("onFilesDropped",
-                               std::make_unique<flutter::EncodableValue>(dropped));
-      }
+    case WM_SIZE:
+    case WM_ACTIVATE:
+      EnsureVideoSurfaceZOrder();
+      break;
+
+    case WM_CLOSE:
+      DetachVideoController();
+      break;
+
+    case WM_DROPFILES:
+      NotifyDroppedFiles(reinterpret_cast<HDROP>(wparam));
       return 0;
-    }
   }
   return std::nullopt;
 }

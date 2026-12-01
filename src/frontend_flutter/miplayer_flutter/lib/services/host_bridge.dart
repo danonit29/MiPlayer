@@ -1,25 +1,48 @@
 import 'package:flutter/services.dart';
 
-/// Communicates with the Win32 C++ runner for PixelBuffer video textures,
-/// frameless custom chrome, always-on-top, fullscreen, native file dialogs, and drag-drop.
+/// Communicates with the Win32 C++ runner for the D3D11 native video surface,
+/// HRGN overlay cutout, frameless chrome, always-on-top, fullscreen, native file dialogs,
+/// and drag-drop.
 class HostBridge {
-  HostBridge({this.onFilesDropped});
+  HostBridge({
+    this.onFilesDropped,
+    this.onVideoTap,
+    this.onVideoDoubleTap,
+    this.onVideoHover,
+    this.onVideoWheel,
+  });
 
   static const MethodChannel _channel = MethodChannel('com.miplayer/host');
 
   final void Function(List<String> paths)? onFilesDropped;
+  final VoidCallback? onVideoTap;
+  final VoidCallback? onVideoDoubleTap;
+  final VoidCallback? onVideoHover;
+  final void Function(int delta)? onVideoWheel;
+
   bool _initialized = false;
+  String _lastViewportSig = '';
 
   void ensureInitialized() {
     if (_initialized) return;
     _initialized = true;
     _channel.setMethodCallHandler((call) async {
-      if (call.method == 'onFilesDropped') {
-        final raw = call.arguments as List<dynamic>? ?? const [];
-        final paths = raw.whereType<String>().toList();
-        if (paths.isNotEmpty) {
-          onFilesDropped?.call(paths);
-        }
+      switch (call.method) {
+        case 'onFilesDropped':
+          final raw = call.arguments as List<dynamic>? ?? const [];
+          final paths = raw.whereType<String>().toList();
+          if (paths.isNotEmpty) {
+            onFilesDropped?.call(paths);
+          }
+        case 'onVideoTap':
+          onVideoTap?.call();
+        case 'onVideoDoubleTap':
+          onVideoDoubleTap?.call();
+        case 'onVideoHover':
+          onVideoHover?.call();
+        case 'onVideoWheel':
+          final delta = call.arguments as int? ?? 0;
+          if (delta != 0) onVideoWheel?.call(delta);
       }
       return null;
     });
@@ -40,6 +63,56 @@ class HostBridge {
   Future<void> detachVideoController() async {
     try {
       await _channel.invokeMethod('detachVideoController');
+    } catch (_) {}
+  }
+
+  Future<void> updateVideoViewport({
+    required bool visible,
+    required Rect stageRect,
+    List<Rect> occluders = const [],
+  }) async {
+    final buf = StringBuffer()
+      ..write(visible)
+      ..write('|')
+      ..write(stageRect.left.round())
+      ..write(',')
+      ..write(stageRect.top.round())
+      ..write(',')
+      ..write(stageRect.width.round())
+      ..write(',')
+      ..write(stageRect.height.round());
+    for (final r in occluders) {
+      buf
+        ..write(';')
+        ..write(r.left.round())
+        ..write(',')
+        ..write(r.top.round())
+        ..write(',')
+        ..write(r.width.round())
+        ..write(',')
+        ..write(r.height.round());
+    }
+    final sig = buf.toString();
+    if (sig == _lastViewportSig) return;
+    _lastViewportSig = sig;
+
+    try {
+      await _channel.invokeMethod('updateVideoViewport', {
+        'visible': visible,
+        'x': stageRect.left,
+        'y': stageRect.top,
+        'width': stageRect.width,
+        'height': stageRect.height,
+        'occluders': [
+          for (final r in occluders)
+            {
+              'x': r.left,
+              'y': r.top,
+              'w': r.width,
+              'h': r.height,
+            },
+        ],
+      });
     } catch (_) {}
   }
 

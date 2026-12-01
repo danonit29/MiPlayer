@@ -5,9 +5,9 @@ import '../models/player_models.dart';
 import '../theme/mi_theme.dart';
 import 'welcome_view.dart';
 
-/// Core video surface rendered seamlessly via Flutter Windows PixelBuffer Texture,
-/// allowing Rich OSD, Live Subtitles, and Quick Settings flyouts to composite cleanly on top.
-class VideoStage extends StatelessWidget {
+/// Hosts the native D3D11 hardware video surface (via Win32 HWND + HRGN cutout)
+/// while compositing Rich OSD, Live Subtitles, and Quick Settings cleanly on top.
+class VideoStage extends StatefulWidget {
   const VideoStage({
     super.key,
     required this.controller,
@@ -17,31 +17,68 @@ class VideoStage extends StatelessWidget {
   final PlayerControllerBase controller;
   final Widget? floatingControls;
 
-  double _resolveAspectRatio(PlayerSnapshot snap) {
-    switch (controller.selectedAspectRatio) {
-      case '16:9':
-        return 16 / 9;
-      case '4:3':
-        return 4 / 3;
-      case '21:9':
-        return 21 / 9;
-      case '16:10':
-        return 16 / 10;
+  @override
+  State<VideoStage> createState() => _VideoStageState();
+}
+
+class _VideoStageState extends State<VideoStage> {
+  final GlobalKey _stageKey = GlobalKey();
+  final GlobalKey _errorKey = GlobalKey();
+  final GlobalKey _bufferingKey = GlobalKey();
+  final GlobalKey _subtitleKey = GlobalKey();
+  final GlobalKey _osdKey = GlobalKey();
+  final GlobalKey _quickSettingsKey = GlobalKey();
+  final GlobalKey _floatingControlsKey = GlobalKey();
+
+  void _syncViewportAfterFrame() {
+    final stageCtx = _stageKey.currentContext;
+    if (stageCtx == null || !stageCtx.mounted) return;
+    final stageBox = stageCtx.findRenderObject() as RenderBox?;
+    if (stageBox == null || !stageBox.hasSize) return;
+
+    final stageOrigin = stageBox.localToGlobal(Offset.zero);
+    final stageRect = stageOrigin & stageBox.size;
+
+    final overlays = <Rect>[];
+    void collect(GlobalKey key) {
+      final ctx = key.currentContext;
+      if (ctx == null || !ctx.mounted) return;
+      final box = ctx.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize) return;
+      final globalTopLeft = box.localToGlobal(Offset.zero);
+      final localTopLeft = globalTopLeft - stageOrigin;
+      final r = localTopLeft & box.size;
+      if (r.width > 1 && r.height > 1) {
+        overlays.add(r);
+      }
     }
-    if (snap.videoWidth > 0 && snap.videoHeight > 0) {
-      return snap.videoWidth / snap.videoHeight;
+
+    collect(_errorKey);
+    collect(_bufferingKey);
+    collect(_subtitleKey);
+    collect(_osdKey);
+    collect(_quickSettingsKey);
+    if (widget.floatingControls != null && widget.controller.isHudVisible) {
+      collect(_floatingControlsKey);
     }
-    return 16 / 9;
+
+    widget.controller.syncVideoViewport(stageRect, overlays);
   }
 
   @override
   Widget build(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _syncViewportAfterFrame();
+    });
+
+    final controller = widget.controller;
     final snap = controller.snapshot;
     final hasActive = controller.hasActiveMedia;
     final isFullscreen = controller.displayMode == DisplayMode.fullscreen;
     final hideCursor = isFullscreen && !controller.isHudVisible;
 
     return MouseRegion(
+      key: _stageKey,
       onHover: (_) => controller.notifyPointerActivity(),
       onExit: (_) => controller.notifyMouseExitedViewport(),
       cursor: hideCursor ? SystemMouseCursors.none : SystemMouseCursors.basic,
@@ -68,13 +105,17 @@ class VideoStage extends StatelessWidget {
               top: 12,
               left: 16,
               right: 16,
-              child: _ErrorBanner(message: controller.statusError),
+              child: _ErrorBanner(
+                key: _errorKey,
+                message: controller.statusError,
+              ),
             ),
 
           // 3. Buffering indicator
           if (hasActive && snap.state == PlaybackState.buffering)
             Center(
               child: Container(
+                key: _bufferingKey,
                 padding:
                     const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                 decoration: BoxDecoration(
@@ -115,12 +156,13 @@ class VideoStage extends StatelessWidget {
               child: IgnorePointer(
                 child: Center(
                   child: Container(
+                    key: _subtitleKey,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
                       vertical: 6,
                     ),
                     decoration: BoxDecoration(
-                      color: const Color(0xBB000000),
+                      color: const Color(0xCC000000),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
@@ -151,7 +193,10 @@ class VideoStage extends StatelessWidget {
               top: 16,
               left: 16,
               child: IgnorePointer(
-                child: _OsdCard(payload: controller.activeOsd!),
+                child: _OsdCard(
+                  key: _osdKey,
+                  payload: controller.activeOsd!,
+                ),
               ),
             ),
 
@@ -161,11 +206,14 @@ class VideoStage extends StatelessWidget {
               top: 12,
               right: 12,
               bottom: isFullscreen ? 104 : 12,
-              child: _QuickSettingsPanel(controller: controller),
+              child: _QuickSettingsPanel(
+                key: _quickSettingsKey,
+                controller: controller,
+              ),
             ),
 
           // 7. Floating Fullscreen HUD controls
-          if (floatingControls != null)
+          if (widget.floatingControls != null)
             Positioned(
               left: 0,
               right: 0,
@@ -180,7 +228,10 @@ class VideoStage extends StatelessWidget {
                   opacity: controller.isHudVisible ? 1.0 : 0.0,
                   child: IgnorePointer(
                     ignoring: !controller.isHudVisible,
-                    child: floatingControls,
+                    child: KeyedSubtree(
+                      key: _floatingControlsKey,
+                      child: widget.floatingControls!,
+                    ),
                   ),
                 ),
               ),
@@ -191,57 +242,29 @@ class VideoStage extends StatelessWidget {
   }
 
   Widget _buildVideoSurface(PlayerSnapshot snap) {
-    final texId = controller.textureId;
-    if (texId >= 0) {
+    final controller = widget.controller;
+    if (controller.textureId >= 0) {
+      final ratio = (snap.videoWidth > 0 && snap.videoHeight > 0)
+          ? snap.videoWidth / snap.videoHeight
+          : 16 / 9;
       return Center(
         child: AspectRatio(
-          aspectRatio: _resolveAspectRatio(snap),
+          aspectRatio: ratio,
           child: Texture(
-            textureId: texId,
+            textureId: controller.textureId,
             filterQuality: FilterQuality.medium,
           ),
         ),
       );
     }
 
-    // Fallback visualization when texture is not yet attached or in test mode
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 72,
-            height: 72,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: MiColors.deepRed,
-              border: Border.all(color: MiColors.primaryRed),
-            ),
-            child: Icon(
-              snap.state.isPaused
-                  ? Icons.pause_rounded
-                  : Icons.movie_creation_rounded,
-              color: MiColors.primaryRed,
-              size: 34,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            controller.currentTitle,
-            style: const TextStyle(
-              color: MiColors.textPrimary,
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
-      ),
-    );
+    // Native D3D11 HWND renders hardware-accelerated video directly over this black stage.
+    return const SizedBox.expand();
   }
 }
 
 class _OsdCard extends StatelessWidget {
-  const _OsdCard({required this.payload});
+  const _OsdCard({super.key, required this.payload});
 
   final OsdPayload payload;
 
@@ -316,7 +339,7 @@ class _OsdCard extends StatelessWidget {
 }
 
 class _ErrorBanner extends StatelessWidget {
-  const _ErrorBanner({required this.message});
+  const _ErrorBanner({super.key, required this.message});
 
   final String message;
 
@@ -350,7 +373,7 @@ class _ErrorBanner extends StatelessWidget {
 }
 
 class _QuickSettingsPanel extends StatefulWidget {
-  const _QuickSettingsPanel({required this.controller});
+  const _QuickSettingsPanel({super.key, required this.controller});
 
   final PlayerControllerBase controller;
 
@@ -369,7 +392,7 @@ class _QuickSettingsPanelState extends State<_QuickSettingsPanel> {
       child: Container(
         width: 320,
         decoration: BoxDecoration(
-          color: const Color(0xF2161618),
+          color: const Color(0xF5161618),
           borderRadius: BorderRadius.circular(14),
           border: Border.all(color: MiColors.border),
           boxShadow: const [
@@ -712,9 +735,7 @@ class _TabPill extends StatelessWidget {
           decoration: BoxDecoration(
             color: selected ? MiColors.deepRed : Colors.transparent,
             borderRadius: BorderRadius.circular(6),
-            border: selected
-                ? Border.all(color: MiColors.primaryRed)
-                : null,
+            border: selected ? Border.all(color: MiColors.primaryRed) : null,
           ),
           alignment: Alignment.center,
           child: Text(

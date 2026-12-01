@@ -257,6 +257,10 @@ class FakePlayerController extends PlayerControllerBase {
   @override
   void notifyMouseExitedViewport() {}
   @override
+  void setModalOverlayOpen(bool open) {}
+  @override
+  void syncVideoViewport(Rect stageRect, List<Rect> overlayRects) {}
+  @override
   void openPaths(List<String> paths, {bool playFirst = true}) {}
   @override
   void openUrl(String url) {}

@@ -121,63 +121,70 @@ class _PlayerShellState extends State<PlayerShell> {
 
   Future<void> _showOpenUrlDialog() async {
     final textCtrl = TextEditingController();
-    final url = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: MiColors.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: const BorderSide(color: MiColors.border),
-        ),
-        title: const Text(
-          'Mở đường dẫn URL / Stream',
-          style: TextStyle(
-            color: MiColors.textPrimary,
-            fontSize: 16,
-            fontWeight: FontWeight.w700,
+    widget.controller.setModalOverlayOpen(true);
+    String? url;
+    try {
+      url = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: MiColors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: const BorderSide(color: MiColors.border),
           ),
-        ),
-        content: SizedBox(
-          width: 420,
-          child: TextField(
-            controller: textCtrl,
-            autofocus: true,
-            style: const TextStyle(color: MiColors.textPrimary, fontSize: 13.5),
-            decoration: InputDecoration(
-              hintText: 'https://... hoặc rtsp://...',
-              hintStyle: const TextStyle(color: MiColors.textMuted),
-              filled: true,
-              fillColor: MiColors.bgPrimary,
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-                borderSide: const BorderSide(color: MiColors.border),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-                borderSide: const BorderSide(color: MiColors.primaryRed),
-              ),
+          title: const Text(
+            'Mở đường dẫn URL / Stream',
+            style: TextStyle(
+              color: MiColors.textPrimary,
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
             ),
-            onSubmitted: (v) => Navigator.of(ctx).pop(v),
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Hủy',
-                style: TextStyle(color: MiColors.textSecondary)),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: MiColors.primaryRed,
-              foregroundColor: Colors.white,
+          content: SizedBox(
+            width: 420,
+            child: TextField(
+              controller: textCtrl,
+              autofocus: true,
+              style:
+                  const TextStyle(color: MiColors.textPrimary, fontSize: 13.5),
+              decoration: InputDecoration(
+                hintText: 'https://... hoặc rtsp://...',
+                hintStyle: const TextStyle(color: MiColors.textMuted),
+                filled: true,
+                fillColor: MiColors.bgPrimary,
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: const BorderSide(color: MiColors.border),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: const BorderSide(color: MiColors.primaryRed),
+                ),
+              ),
+              onSubmitted: (v) => Navigator.of(ctx).pop(v),
             ),
-            onPressed: () => Navigator.of(ctx).pop(textCtrl.text),
-            child: const Text('Phát ngay'),
           ),
-        ],
-      ),
-    );
-    textCtrl.dispose();
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Hủy',
+                  style: TextStyle(color: MiColors.textSecondary)),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: MiColors.primaryRed,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => Navigator.of(ctx).pop(textCtrl.text),
+              child: const Text('Phát ngay'),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      widget.controller.setModalOverlayOpen(false);
+      textCtrl.dispose();
+    }
     if (url != null && url.trim().isNotEmpty) {
       widget.controller.openUrl(url);
     }

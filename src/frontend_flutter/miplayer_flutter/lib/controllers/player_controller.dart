@@ -83,6 +83,8 @@ abstract class PlayerControllerBase extends ChangeNotifier {
   void toggleRemainingTime();
   void notifyPointerActivity();
   void notifyMouseExitedViewport();
+  void setModalOverlayOpen(bool open);
+  void syncVideoViewport(Rect stageRect, List<Rect> overlayRects);
 
   void setAspectRatio(String ratio);
   void setEqualizerPreset(int presetIdx);
@@ -114,7 +116,13 @@ abstract class PlayerControllerBase extends ChangeNotifier {
 
 class PlayerController extends PlayerControllerBase {
   PlayerController({String? vlcDir, this.autoAttachHost = true}) {
-    _host = HostBridge(onFilesDropped: _handleDroppedFiles);
+    _host = HostBridge(
+      onFilesDropped: _handleDroppedFiles,
+      onVideoTap: _handleVideoTap,
+      onVideoDoubleTap: _handleVideoDoubleTap,
+      onVideoHover: notifyPointerActivity,
+      onVideoWheel: _handleVideoWheel,
+    );
     _handle = MiPlayerHandle.create(vlcDir: vlcDir);
     _engineReady = _handle.isEngineReady;
     _engineVersion = _handle.engineVersion;
@@ -124,7 +132,7 @@ class PlayerController extends PlayerControllerBase {
 
     if (autoAttachHost) {
       _host.ensureInitialized();
-      unawaited(_attachTexture());
+      unawaited(_attachVideoSurface());
     }
 
     _pollTimer = Timer.periodic(const Duration(milliseconds: 50), (_) {
@@ -141,11 +149,13 @@ class PlayerController extends PlayerControllerBase {
   Timer? _pollTimer;
   Timer? _osdTimer;
   Timer? _hudTimer;
+  Timer? _singleTapTimer;
 
   int _textureId = -1;
   bool _engineReady = false;
   String _engineVersion = '';
   String _statusError = '';
+  bool _isModalOverlayOpen = false;
 
   PlayerSnapshot _snapshot = PlayerSnapshot.empty;
   List<PlaylistItem> _playlist = const [];
@@ -297,12 +307,49 @@ class PlayerController extends PlayerControllerBase {
     return filtered;
   }
 
-  Future<void> _attachTexture() async {
+  Future<void> _attachVideoSurface() async {
     final id = await _host.attachVideoController(_handle.rawAddress);
     if (id >= 0) {
       _textureId = id;
       notifyListeners();
     }
+  }
+
+  void _handleVideoTap() {
+    if (!hasActiveMedia) return;
+    _singleTapTimer?.cancel();
+    _singleTapTimer = Timer(const Duration(milliseconds: 190), () {
+      if (hasActiveMedia) {
+        togglePlayPause();
+      }
+    });
+  }
+
+  void _handleVideoDoubleTap() {
+    _singleTapTimer?.cancel();
+    toggleDisplayMode(DisplayMode.fullscreen);
+  }
+
+  void _handleVideoWheel(int delta) {
+    adjustVolume(delta > 0 ? 5 : -5);
+  }
+
+  @override
+  void setModalOverlayOpen(bool open) {
+    if (_isModalOverlayOpen == open) return;
+    _isModalOverlayOpen = open;
+    notifyListeners();
+  }
+
+  @override
+  void syncVideoViewport(Rect stageRect, List<Rect> overlayRects) {
+    if (!autoAttachHost) return;
+    final visible = hasActiveMedia && !_isModalOverlayOpen;
+    unawaited(_host.updateVideoViewport(
+      visible: visible,
+      stageRect: stageRect,
+      occluders: overlayRects,
+    ));
   }
 
   void _onPollTick() {
@@ -1123,6 +1170,7 @@ class PlayerController extends PlayerControllerBase {
     _pollTimer?.cancel();
     _osdTimer?.cancel();
     _hudTimer?.cancel();
+    _singleTapTimer?.cancel();
     if (autoAttachHost) {
       unawaited(_host.detachVideoController());
     }
