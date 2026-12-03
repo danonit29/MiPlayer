@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../controllers/player_controller.dart';
 import '../models/player_models.dart';
 import '../theme/mi_theme.dart';
+import 'anchored_popup.dart';
 
 class CinemaControls extends StatefulWidget {
   const CinemaControls({
@@ -81,6 +82,7 @@ class _CinemaControlsState extends State<CinemaControls> {
               const SizedBox(width: 12),
               Expanded(
                 child: _CinemaSeekBar(
+                  controller: c,
                   progress: progress,
                   durationMs: durMs,
                   abStartRatio: (c.abStartMs != null && durMs > 0)
@@ -227,6 +229,7 @@ class _CinemaControlsState extends State<CinemaControls> {
               if (!isMini) ...[
                 if (!widget.compact) ...[
                   _SpeedPickerPill(
+                    controller: c,
                     rate: snap.rate,
                     onSelected: c.setRate,
                   ),
@@ -341,6 +344,7 @@ class _PlayPauseCircleButtonState extends State<_PlayPauseCircleButton> {
 
 class _CinemaSeekBar extends StatefulWidget {
   const _CinemaSeekBar({
+    required this.controller,
     required this.progress,
     required this.durationMs,
     required this.abStartRatio,
@@ -350,6 +354,7 @@ class _CinemaSeekBar extends StatefulWidget {
     required this.onScrubEnd,
   });
 
+  final PlayerControllerBase controller;
   final double progress;
   final int durationMs;
   final double? abStartRatio;
@@ -363,9 +368,34 @@ class _CinemaSeekBar extends StatefulWidget {
 }
 
 class _CinemaSeekBarState extends State<_CinemaSeekBar> {
+  final GlobalKey _hoverBadgeKey = GlobalKey();
   bool _hovered = false;
   bool _dragging = false;
   double? _hoverRatio;
+
+  @override
+  void dispose() {
+    widget.controller.clearGlobalOccluder('seek_hover');
+    super.dispose();
+  }
+
+  void _syncHoverBadgeOccluder() {
+    if (_hoverRatio == null || widget.durationMs <= 0) {
+      widget.controller.clearGlobalOccluder('seek_hover');
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _hoverBadgeKey.currentContext;
+      if (ctx == null || !ctx.mounted) {
+        widget.controller.clearGlobalOccluder('seek_hover');
+        return;
+      }
+      final box = ctx.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize) return;
+      final rect = box.localToGlobal(Offset.zero) & box.size;
+      widget.controller.setGlobalOccluder('seek_hover', rect);
+    });
+  }
 
   double _ratioFromDx(double dx, double width) {
     if (width <= 0) return 0;
@@ -374,6 +404,7 @@ class _CinemaSeekBarState extends State<_CinemaSeekBar> {
 
   @override
   Widget build(BuildContext context) {
+    _syncHoverBadgeOccluder();
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
@@ -383,10 +414,13 @@ class _CinemaSeekBarState extends State<_CinemaSeekBar> {
 
         return MouseRegion(
           onEnter: (_) => setState(() => _hovered = true),
-          onExit: (_) => setState(() {
-            _hovered = false;
-            _hoverRatio = null;
-          }),
+          onExit: (_) {
+            setState(() {
+              _hovered = false;
+              _hoverRatio = null;
+            });
+            widget.controller.clearGlobalOccluder('seek_hover');
+          },
           onHover: (e) {
             setState(() => _hoverRatio = _ratioFromDx(e.localPosition.dx, width));
           },
@@ -495,6 +529,7 @@ class _CinemaSeekBarState extends State<_CinemaSeekBar> {
                       top: -26,
                       child: IgnorePointer(
                         child: Container(
+                          key: _hoverBadgeKey,
                           width: 52,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 6,
@@ -609,10 +644,12 @@ class _TransportIconState extends State<_TransportIcon> {
 
 class _SpeedPickerPill extends StatelessWidget {
   const _SpeedPickerPill({
+    required this.controller,
     required this.rate,
     required this.onSelected,
   });
 
+  final PlayerControllerBase controller;
   final double rate;
   final ValueChanged<double> onSelected;
 
@@ -622,25 +659,18 @@ class _SpeedPickerPill extends StatelessWidget {
     final label =
         '${rate.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '')}x';
 
-    return PopupMenuButton<double>(
+    return AnchoredPopupMenu<double>(
+      controller: controller,
+      occluderId: 'speed_menu',
       tooltip: 'Tốc độ phát',
-      color: MiColors.elevated,
+      openUpward: true,
       onSelected: onSelected,
-      itemBuilder: (_) => [
+      itemsBuilder: () => [
         for (final s in speeds)
-          PopupMenuItem<double>(
+          AnchoredMenuItem<double>(
             value: s,
-            child: Text(
-              '${s}x',
-              style: TextStyle(
-                color: (s - rate).abs() < 0.05
-                    ? MiColors.primaryRed
-                    : MiColors.textPrimary,
-                fontWeight: (s - rate).abs() < 0.05
-                    ? FontWeight.w700
-                    : FontWeight.w500,
-              ),
-            ),
+            label: '${s}x',
+            selected: (s - rate).abs() < 0.05,
           ),
       ],
       child: Container(

@@ -84,6 +84,8 @@ abstract class PlayerControllerBase extends ChangeNotifier {
   void notifyPointerActivity();
   void notifyMouseExitedViewport();
   void setModalOverlayOpen(bool open);
+  void setGlobalOccluder(String id, Rect globalRect);
+  void clearGlobalOccluder(String id);
   void syncVideoViewport(Rect stageRect, List<Rect> overlayRects);
 
   void setAspectRatio(String ratio);
@@ -156,6 +158,7 @@ class PlayerController extends PlayerControllerBase {
   String _engineVersion = '';
   String _statusError = '';
   bool _isModalOverlayOpen = false;
+  final Map<String, Rect> _globalOccluders = {};
 
   PlayerSnapshot _snapshot = PlayerSnapshot.empty;
   List<PlaylistItem> _playlist = const [];
@@ -342,13 +345,45 @@ class PlayerController extends PlayerControllerBase {
   }
 
   @override
+  void setGlobalOccluder(String id, Rect globalRect) {
+    final prev = _globalOccluders[id];
+    if (prev != null &&
+        (prev.left - globalRect.left).abs() < 0.5 &&
+        (prev.top - globalRect.top).abs() < 0.5 &&
+        (prev.width - globalRect.width).abs() < 0.5 &&
+        (prev.height - globalRect.height).abs() < 0.5) {
+      return;
+    }
+    _globalOccluders[id] = globalRect;
+    notifyListeners();
+  }
+
+  @override
+  void clearGlobalOccluder(String id) {
+    if (_globalOccluders.remove(id) != null) {
+      notifyListeners();
+    }
+  }
+
+  @override
   void syncVideoViewport(Rect stageRect, List<Rect> overlayRects) {
     if (!autoAttachHost) return;
     final visible = hasActiveMedia && !_isModalOverlayOpen;
+    final combined = List<Rect>.from(overlayRects);
+    if (_globalOccluders.isNotEmpty) {
+      final localBounds = Offset.zero & stageRect.size;
+      for (final globalRect in _globalOccluders.values) {
+        final local = globalRect.shift(-stageRect.topLeft);
+        final clipped = local.intersect(localBounds);
+        if (!clipped.isEmpty && clipped.width > 1 && clipped.height > 1) {
+          combined.add(clipped);
+        }
+      }
+    }
     unawaited(_host.updateVideoViewport(
       visible: visible,
       stageRect: stageRect,
-      occluders: overlayRects,
+      occluders: combined,
     ));
   }
 

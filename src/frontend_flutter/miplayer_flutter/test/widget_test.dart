@@ -47,6 +47,8 @@ class FakePlayerController extends PlayerControllerBase {
   int _pauseCount = 0;
   int _resumeCount = 0;
   int _stopCount = 0;
+  double _rate = 1.0;
+  final Map<String, Rect> _occluders = {};
 
   @override
   PlayerSnapshot get snapshot => _snapshot;
@@ -207,7 +209,10 @@ class FakePlayerController extends PlayerControllerBase {
   @override
   void toggleMute() {}
   @override
-  void setRate(double rate) {}
+  void setRate(double rate) {
+    _rate = rate;
+    notifyListeners();
+  }
   @override
   void nextTrack() {}
   @override
@@ -258,6 +263,16 @@ class FakePlayerController extends PlayerControllerBase {
   void notifyMouseExitedViewport() {}
   @override
   void setModalOverlayOpen(bool open) {}
+  @override
+  void setGlobalOccluder(String id, Rect globalRect) {
+    _occluders[id] = globalRect;
+  }
+
+  @override
+  void clearGlobalOccluder(String id) {
+    _occluders.remove(id);
+  }
+
   @override
   void syncVideoViewport(Rect stageRect, List<Rect> overlayRects) {}
   @override
@@ -421,5 +436,29 @@ void main() {
 
     expect(find.text('Cài đặt nhanh'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Anchored Speed menu registers and clears global occluder rect',
+      (tester) async {
+    tester.view.physicalSize = const Size(1280, 740);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final fake = FakePlayerController()..setPlayingAt(30000);
+    await tester.pumpWidget(MiPlayerApp(controller: fake));
+
+    await tester.tap(find.text('1x'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('1.5x'), findsOneWidget);
+    expect(fake._occluders.containsKey('speed_menu'), isTrue);
+    expect(fake._occluders['speed_menu']!.height, greaterThan(100));
+
+    await tester.tap(find.text('1.5x'));
+    await tester.pump();
+
+    expect(fake._rate, 1.5);
+    expect(fake._occluders.containsKey('speed_menu'), isFalse);
   });
 }

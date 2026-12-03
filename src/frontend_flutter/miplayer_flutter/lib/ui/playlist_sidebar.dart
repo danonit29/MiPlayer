@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../controllers/player_controller.dart';
 import '../models/player_models.dart';
 import '../theme/mi_theme.dart';
+import 'anchored_popup.dart';
 
 class PlaylistSidebar extends StatelessWidget {
   const PlaylistSidebar({super.key, required this.controller});
@@ -94,23 +95,24 @@ class PlaylistSidebar extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    PopupMenuButton<String>(
+                    AnchoredPopupMenu<String>(
+                      controller: controller,
+                      occluderId: 'playlist_more_menu',
                       tooltip: 'Tùy chọn danh sách',
-                      color: MiColors.elevated,
+                      openUpward: false,
                       onSelected: (v) {
                         if (v == 'save') controller.savePlaylistM3u();
                         if (v == 'clear') controller.clearPlaylist();
                       },
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(
+                      itemsBuilder: () => const [
+                        AnchoredMenuItem<String>(
                           value: 'save',
-                          child: Text('Lưu danh sách (.m3u8)',
-                              style: TextStyle(color: MiColors.textPrimary)),
+                          label: 'Lưu danh sách (.m3u8)',
                         ),
-                        PopupMenuItem(
+                        AnchoredMenuItem<String>(
                           value: 'clear',
-                          child: Text('Xóa toàn bộ danh sách',
-                              style: TextStyle(color: MiColors.primaryRed)),
+                          label: 'Xóa toàn bộ danh sách',
+                          accentColor: MiColors.primaryRed,
                         ),
                       ],
                       child: Container(
@@ -220,22 +222,18 @@ class PlaylistSidebar extends StatelessWidget {
                   active: snap.repeatMode != MiRepeatMode.none,
                   onTap: controller.cycleRepeatMode,
                 ),
-                PopupMenuButton<PlaylistSortMode>(
+                AnchoredPopupMenu<PlaylistSortMode>(
+                  controller: controller,
+                  occluderId: 'playlist_sort_menu',
                   tooltip: 'Sắp xếp danh sách',
-                  color: MiColors.elevated,
+                  openUpward: true,
                   onSelected: controller.setSortMode,
-                  itemBuilder: (_) => [
+                  itemsBuilder: () => [
                     for (final m in PlaylistSortMode.values)
-                      PopupMenuItem(
+                      AnchoredMenuItem<PlaylistSortMode>(
                         value: m,
-                        child: Text(
-                          m.label,
-                          style: TextStyle(
-                            color: m == controller.sortMode
-                                ? MiColors.primaryRed
-                                : MiColors.textPrimary,
-                          ),
-                        ),
+                        label: m.label,
+                        selected: m == controller.sortMode,
                       ),
                   ],
                   child: Container(
