@@ -132,6 +132,8 @@ class PlaylistSidebar extends StatelessWidget {
                 const SizedBox(height: 10),
                 TextField(
                   onChanged: controller.setSearchQuery,
+                  onSubmitted: (_) => FocusScope.of(context).unfocus(),
+                  onTapOutside: (_) => FocusScope.of(context).unfocus(),
                   style: const TextStyle(
                       color: MiColors.textPrimary, fontSize: 12.5),
                   decoration: InputDecoration(

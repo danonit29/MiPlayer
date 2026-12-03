@@ -68,11 +68,14 @@ class HostBridge {
 
   Future<void> updateVideoViewport({
     required bool visible,
+    required bool hudVisible,
     required Rect stageRect,
     List<Rect> occluders = const [],
   }) async {
     final buf = StringBuffer()
       ..write(visible)
+      ..write('|')
+      ..write(hudVisible)
       ..write('|')
       ..write(stageRect.left.round())
       ..write(',')
@@ -99,6 +102,7 @@ class HostBridge {
     try {
       await _channel.invokeMethod('updateVideoViewport', {
         'visible': visible,
+        'hudVisible': hudVisible,
         'x': stageRect.left,
         'y': stageRect.top,
         'width': stageRect.width,

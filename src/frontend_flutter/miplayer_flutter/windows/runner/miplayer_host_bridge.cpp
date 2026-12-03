@@ -19,7 +19,10 @@
 namespace {
 
 constexpr const wchar_t kVideoClassName[] = L"MIPLAYER_D3D11_VIDEO_SURFACE";
+constexpr UINT WM_MIPLAYER_SET_FULLSCREEN = WM_APP + 101;
 bool g_video_class_registered = false;
+MiPlayerHostBridge* g_active_bridge = nullptr;
+POINT g_last_cursor_pos{-9999, -9999};
 
 std::wstring Utf8ToWide(const std::string& utf8) {
   if (utf8.empty()) return {};
@@ -104,12 +107,23 @@ MiPlayerHostBridge::MiPlayerHostBridge(HWND hwnd,
 
   DragAcceptFiles(hwnd_, TRUE);
 
+  g_active_bridge = this;
+  key_hook_ = SetWindowsHookExW(WH_GETMESSAGE, &MiPlayerHostBridge::GetMsgHookProc,
+                                nullptr, GetCurrentThreadId());
+
   LoadCoreDll();
   CreateVideoSurface();
   SetupMethodChannel();
 }
 
 MiPlayerHostBridge::~MiPlayerHostBridge() {
+  if (key_hook_) {
+    UnhookWindowsHookEx(key_hook_);
+    key_hook_ = nullptr;
+  }
+  if (g_active_bridge == this) {
+    g_active_bridge = nullptr;
+  }
   DetachVideoController();
   if (video_hwnd_) {
     DestroyWindow(video_hwnd_);
@@ -213,6 +227,7 @@ void MiPlayerHostBridge::HandleMethodCall(
 
   if (method == "updateVideoViewport") {
     bool visible = false;
+    bool hud_visible = true;
     double x = 0, y = 0, w = 0, h = 0;
     std::vector<OverlayRect> occluders;
     if (args) {
@@ -220,6 +235,11 @@ void MiPlayerHostBridge::HandleMethodCall(
       if (vis_it != args->end() &&
           std::holds_alternative<bool>(vis_it->second)) {
         visible = std::get<bool>(vis_it->second);
+      }
+      auto hud_it = args->find(flutter::EncodableValue("hudVisible"));
+      if (hud_it != args->end() &&
+          std::holds_alternative<bool>(hud_it->second)) {
+        hud_visible = std::get<bool>(hud_it->second);
       }
       x = ReadDouble(*args, "x");
       y = ReadDouble(*args, "y");
@@ -245,7 +265,7 @@ void MiPlayerHostBridge::HandleMethodCall(
         }
       }
     }
-    UpdateVideoViewport(visible, x, y, w, h, occluders);
+    UpdateVideoViewport(visible, hud_visible, x, y, w, h, occluders);
     result->Success(flutter::EncodableValue(true));
     return;
   }
@@ -297,8 +317,8 @@ void MiPlayerHostBridge::HandleMethodCall(
         fs = std::get<bool>(it->second);
       }
     }
-    SetFullscreen(fs);
-    result->Success(flutter::EncodableValue(is_fullscreen_));
+    PostMessage(hwnd_, WM_MIPLAYER_SET_FULLSCREEN, fs ? 1 : 0, 0);
+    result->Success(flutter::EncodableValue(fs));
     return;
   }
 
@@ -404,9 +424,11 @@ void MiPlayerHostBridge::DetachVideoController() {
 }
 
 void MiPlayerHostBridge::UpdateVideoViewport(
-    bool visible, double x, double y, double width, double height,
-    const std::vector<OverlayRect>& occluders) {
+    bool visible, bool hud_visible, double x, double y, double width,
+    double height, const std::vector<OverlayRect>& occluders) {
   if (!video_hwnd_) return;
+  const bool hud_changed = (hud_visible_ != hud_visible);
+  hud_visible_ = hud_visible;
   video_visible_ = visible && width > 2.0 && height > 2.0;
 
   if (!video_visible_) {
@@ -426,26 +448,30 @@ void MiPlayerHostBridge::UpdateVideoViewport(
 
   if (occluders.empty()) {
     SetWindowRgn(video_hwnd_, nullptr, TRUE);
-    return;
-  }
-
-  HRGN full_rgn = CreateRectRgn(0, 0, px_w, px_h);
-  for (const auto& r : occluders) {
-    const int left = (std::max)(0, static_cast<int>(std::floor(r.x * scale)));
-    const int top = (std::max)(0, static_cast<int>(std::floor(r.y * scale)));
-    const int right =
-        (std::min)(px_w, static_cast<int>(std::ceil((r.x + r.w) * scale)));
-    const int bottom =
-        (std::min)(px_h, static_cast<int>(std::ceil((r.y + r.h) * scale)));
-    if (right > left && bottom > top) {
-      HRGN cut = CreateRectRgn(left, top, right, bottom);
-      CombineRgn(full_rgn, full_rgn, cut, RGN_DIFF);
-      DeleteObject(cut);
+  } else {
+    HRGN full_rgn = CreateRectRgn(0, 0, px_w, px_h);
+    for (const auto& r : occluders) {
+      const int left = (std::max)(0, static_cast<int>(std::floor(r.x * scale)));
+      const int top = (std::max)(0, static_cast<int>(std::floor(r.y * scale)));
+      const int right =
+          (std::min)(px_w, static_cast<int>(std::ceil((r.x + r.w) * scale)));
+      const int bottom =
+          (std::min)(px_h, static_cast<int>(std::ceil((r.y + r.h) * scale)));
+      if (right > left && bottom > top) {
+        HRGN cut = CreateRectRgn(left, top, right, bottom);
+        CombineRgn(full_rgn, full_rgn, cut, RGN_DIFF);
+        DeleteObject(cut);
+      }
+    }
+    if (!SetWindowRgn(video_hwnd_, full_rgn, TRUE)) {
+      DeleteObject(full_rgn);
     }
   }
-  // OS assumes ownership of full_rgn on success
-  if (!SetWindowRgn(video_hwnd_, full_rgn, TRUE)) {
-    DeleteObject(full_rgn);
+
+  if (hud_changed && is_fullscreen_) {
+    PostMessage(video_hwnd_, WM_SETCURSOR,
+                reinterpret_cast<WPARAM>(video_hwnd_),
+                MAKELPARAM(HTCLIENT, WM_MOUSEMOVE));
   }
 }
 
@@ -457,28 +483,25 @@ void MiPlayerHostBridge::EnsureVideoSurfaceZOrder() {
 }
 
 void MiPlayerHostBridge::SetFullscreen(bool fullscreen) {
-  if (is_fullscreen_ == fullscreen) return;
+  if (is_fullscreen_ == fullscreen || !IsWindow(hwnd_)) return;
   if (fullscreen) {
-    saved_style_ = GetWindowLong(hwnd_, GWL_STYLE);
     GetWindowPlacement(hwnd_, &saved_placement_);
 
     MONITORINFO mi{sizeof(MONITORINFO)};
     if (GetMonitorInfo(MonitorFromWindow(hwnd_, MONITOR_DEFAULTTOPRIMARY),
                        &mi)) {
-      SetWindowLong(hwnd_, GWL_STYLE, saved_style_ & ~WS_OVERLAPPEDWINDOW);
-      SetWindowPos(hwnd_, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top,
-                   mi.rcMonitor.right - mi.rcMonitor.left,
-                   mi.rcMonitor.bottom - mi.rcMonitor.top,
-                   SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
       is_fullscreen_ = true;
+      const int mon_w = mi.rcMonitor.right - mi.rcMonitor.left;
+      const int mon_h = mi.rcMonitor.bottom - mi.rcMonitor.top;
+      // Leave 1px height margin to avoid NVIDIA/ANGLE OpenGL exclusive-fullscreen
+      // swapchain promotion conflicting with the D3D11 child HWND.
+      SetWindowPos(hwnd_, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top, mon_w,
+                   mon_h > 1 ? mon_h - 1 : mon_h,
+                   SWP_NOOWNERZORDER | SWP_NOACTIVATE);
     }
   } else {
-    SetWindowLong(hwnd_, GWL_STYLE, saved_style_);
-    SetWindowPlacement(hwnd_, &saved_placement_);
-    SetWindowPos(hwnd_, nullptr, 0, 0, 0, 0,
-                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER |
-                     SWP_FRAMECHANGED);
     is_fullscreen_ = false;
+    SetWindowPlacement(hwnd_, &saved_placement_);
   }
 }
 
@@ -578,6 +601,24 @@ void MiPlayerHostBridge::NotifyDroppedFiles(HDROP hdrop) {
   }
 }
 
+LRESULT CALLBACK MiPlayerHostBridge::GetMsgHookProc(int code, WPARAM wparam,
+                                                    LPARAM lparam) {
+  auto* self = g_active_bridge;
+  if (code == HC_ACTION && wparam == PM_REMOVE && self &&
+      self->flutter_view_hwnd_) {
+    auto* msg = reinterpret_cast<MSG*>(lparam);
+    if (msg->message == WM_KEYDOWN || msg->message == WM_KEYUP ||
+        msg->message == WM_SYSKEYDOWN || msg->message == WM_SYSKEYUP) {
+      if (msg->hwnd != self->flutter_view_hwnd_ &&
+          (msg->hwnd == self->hwnd_ || IsChild(self->hwnd_, msg->hwnd))) {
+        msg->hwnd = self->flutter_view_hwnd_;
+        SetFocus(self->flutter_view_hwnd_);
+      }
+    }
+  }
+  return CallNextHookEx(nullptr, code, wparam, lparam);
+}
+
 LRESULT CALLBACK MiPlayerHostBridge::VideoWndProc(HWND hwnd, UINT message,
                                                   WPARAM wparam,
                                                   LPARAM lparam) {
@@ -592,6 +633,17 @@ LRESULT CALLBACK MiPlayerHostBridge::VideoWndProc(HWND hwnd, UINT message,
       GetWindowLongPtrW(hwnd, GWLP_USERDATA));
   if (self) {
     switch (message) {
+      case WM_MOUSEACTIVATE:
+        return MA_NOACTIVATE;
+
+      case WM_SETCURSOR:
+        if (LOWORD(lparam) == HTCLIENT && self->is_fullscreen_ &&
+            !self->hud_visible_) {
+          SetCursor(nullptr);
+          return TRUE;
+        }
+        break;
+
       case WM_ERASEBKGND: {
         HDC hdc = reinterpret_cast<HDC>(wparam);
         RECT rc{};
@@ -618,12 +670,18 @@ LRESULT CALLBACK MiPlayerHostBridge::VideoWndProc(HWND hwnd, UINT message,
         return 0;
 
       case WM_MOUSEMOVE: {
-        const ULONGLONG now = GetTickCount64();
-        if (now - self->last_hover_tick_ >= 120) {
-          self->last_hover_tick_ = now;
-          if (self->channel_) {
-            self->channel_->InvokeMethod(
-                "onVideoHover", std::make_unique<flutter::EncodableValue>());
+        POINT pt{};
+        GetCursorPos(&pt);
+        if (std::abs(pt.x - g_last_cursor_pos.x) >= 2 ||
+            std::abs(pt.y - g_last_cursor_pos.y) >= 2) {
+          g_last_cursor_pos = pt;
+          const ULONGLONG now = GetTickCount64();
+          if (now - self->last_hover_tick_ >= 100) {
+            self->last_hover_tick_ = now;
+            if (self->channel_) {
+              self->channel_->InvokeMethod(
+                  "onVideoHover", std::make_unique<flutter::EncodableValue>());
+            }
           }
         }
         return 0;
@@ -701,12 +759,17 @@ std::optional<LRESULT> MiPlayerHostBridge::HandleWindowMessage(
     }
 
     case WM_GETMINMAXINFO: {
+      LRESULT def_res = DefWindowProcW(hwnd, message, wparam, lparam);
       auto* mmi = reinterpret_cast<MINMAXINFO*>(lparam);
       const double scale = GetDpiScale(hwnd);
       mmi->ptMinTrackSize.x = static_cast<LONG>(min_width_ * scale);
       mmi->ptMinTrackSize.y = static_cast<LONG>(min_height_ * scale);
-      return 0;
+      return def_res;
     }
+
+    case WM_MIPLAYER_SET_FULLSCREEN:
+      SetFullscreen(wparam != 0);
+      return 0;
 
     case WM_SIZE:
     case WM_ACTIVATE:

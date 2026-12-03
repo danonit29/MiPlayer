@@ -24,19 +24,11 @@ class PlayerShell extends StatefulWidget {
 }
 
 class _PlayerShellState extends State<PlayerShell> {
-  @override
-  void initState() {
-    super.initState();
-    if (widget.registerGlobalKeys) {
-      HardwareKeyboard.instance.addHandler(_handleHardwareKey);
-    }
-  }
+  final FocusNode _rootFocusNode = FocusNode();
 
   @override
   void dispose() {
-    if (widget.registerGlobalKeys) {
-      HardwareKeyboard.instance.removeHandler(_handleHardwareKey);
-    }
+    _rootFocusNode.dispose();
     super.dispose();
   }
 
@@ -48,9 +40,12 @@ class _PlayerShellState extends State<PlayerShell> {
     return ctx.findAncestorWidgetOfExactType<EditableText>() != null;
   }
 
-  bool _handleHardwareKey(KeyEvent event) {
-    if (event is! KeyDownEvent && event is! KeyRepeatEvent) return false;
-    if (_isTypingInTextField()) return false;
+  KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
+    if (!widget.registerGlobalKeys) return KeyEventResult.ignored;
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    if (_isTypingInTextField()) return KeyEventResult.ignored;
 
     final c = widget.controller;
     final key = event.logicalKey;
@@ -58,65 +53,65 @@ class _PlayerShellState extends State<PlayerShell> {
 
     if (key == LogicalKeyboardKey.arrowLeft) {
       c.seekRelativeMs(shift ? -30000 : -10000);
-      return true;
+      return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.arrowRight) {
       c.seekRelativeMs(shift ? 30000 : 10000);
-      return true;
+      return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.arrowUp) {
       c.adjustVolume(5);
-      return true;
+      return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.arrowDown) {
       c.adjustVolume(-5);
-      return true;
+      return KeyEventResult.handled;
     }
 
-    if (event is KeyRepeatEvent) return false;
+    if (event is KeyRepeatEvent) return KeyEventResult.ignored;
 
     if (key == LogicalKeyboardKey.space) {
       c.togglePlayPause();
-      return true;
+      return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.keyM) {
       c.toggleMute();
-      return true;
+      return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.keyF || key == LogicalKeyboardKey.f11) {
       c.toggleDisplayMode(DisplayMode.fullscreen);
-      return true;
+      return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.escape) {
       c.exitFullscreenOrMini();
-      return true;
+      return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.keyT) {
       c.toggleDisplayMode(DisplayMode.theater);
-      return true;
+      return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.keyP) {
       c.togglePlaylist();
-      return true;
+      return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.keyS) {
       c.captureSnapshot();
-      return true;
+      return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.keyA) {
       c.cycleAbRepeat();
-      return true;
+      return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.keyG) {
       c.adjustSubtitleDelay(-100);
-      return true;
+      return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.keyH) {
       c.adjustSubtitleDelay(100);
-      return true;
+      return KeyEventResult.handled;
     }
 
-    return false;
+    return KeyEventResult.ignored;
   }
 
   Future<void> _showOpenUrlDialog() async {
@@ -215,36 +210,41 @@ class _PlayerShellState extends State<PlayerShell> {
                   )
                 : null;
 
-            return Scaffold(
-              backgroundColor: MiColors.bgPrimary,
-              body: Column(
-                children: [
-                  if (!isFullscreen)
-                    MiTitleBar(
-                      controller: c,
-                      onOpenUrlDialog: _showOpenUrlDialog,
-                      compact: isCompact,
-                    ),
-                  Expanded(
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: VideoStage(
-                            controller: c,
-                            floatingControls: floatingControls,
+            return Focus(
+              focusNode: _rootFocusNode,
+              autofocus: true,
+              onKeyEvent: _handleKeyEvent,
+              child: Scaffold(
+                backgroundColor: MiColors.bgPrimary,
+                body: Column(
+                  children: [
+                    if (!isFullscreen)
+                      MiTitleBar(
+                        controller: c,
+                        onOpenUrlDialog: _showOpenUrlDialog,
+                        compact: isCompact,
+                      ),
+                    Expanded(
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: VideoStage(
+                              controller: c,
+                              floatingControls: floatingControls,
+                            ),
                           ),
-                        ),
-                        if (showSidebar) PlaylistSidebar(controller: c),
-                      ],
+                          if (showSidebar) PlaylistSidebar(controller: c),
+                        ],
+                      ),
                     ),
-                  ),
-                  if (!isFullscreen)
-                    CinemaControls(
-                      controller: c,
-                      floatingOverlay: false,
-                      compact: isCompact,
-                    ),
-                ],
+                    if (!isFullscreen)
+                      CinemaControls(
+                        controller: c,
+                        floatingOverlay: false,
+                        compact: isCompact,
+                      ),
+                  ],
+                ),
               ),
             );
           },

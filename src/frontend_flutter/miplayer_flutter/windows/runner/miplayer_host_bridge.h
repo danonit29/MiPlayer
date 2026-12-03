@@ -52,8 +52,8 @@ class MiPlayerHostBridge {
       std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
 
   void AttachVideoController(intptr_t controller_addr);
-  void UpdateVideoViewport(bool visible, double x, double y, double width,
-                           double height,
+  void UpdateVideoViewport(bool visible, bool hud_visible, double x, double y,
+                           double width, double height,
                            const std::vector<OverlayRect>& occluders);
   void EnsureVideoSurfaceZOrder();
 
@@ -70,10 +70,13 @@ class MiPlayerHostBridge {
 
   static LRESULT CALLBACK VideoWndProc(HWND hwnd, UINT message, WPARAM wparam,
                                        LPARAM lparam);
+  static LRESULT CALLBACK GetMsgHookProc(int code, WPARAM wparam,
+                                         LPARAM lparam);
 
   HWND hwnd_;
   HWND flutter_view_hwnd_ = nullptr;
   HWND video_hwnd_ = nullptr;
+  HHOOK key_hook_ = nullptr;
   flutter::FlutterEngine* engine_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
 
@@ -83,6 +86,7 @@ class MiPlayerHostBridge {
 
   std::atomic<void*> controller_ptr_{nullptr};
   bool video_visible_ = false;
+  bool hud_visible_ = true;
   ULONGLONG last_hover_tick_ = 0;
 
   bool is_fullscreen_ = false;

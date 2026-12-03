@@ -133,6 +133,17 @@ class _MiPlayerAppState extends State<MiPlayerApp> {
       ctrl.setQuickSettingsOpen(true);
       await Future<void>.delayed(const Duration(milliseconds: 300));
       await _captureBoundary('$outDir/06_quick_settings.png');
+      ctrl.setQuickSettingsOpen(false);
+
+      // Verify compact Fullscreen Floating Dock
+      ctrl.toggleDisplayMode(DisplayMode.fullscreen);
+      ctrl.notifyPointerActivity();
+      await Future<void>.delayed(const Duration(milliseconds: 450));
+      await _captureBoundary('$outDir/07_fullscreen_dock.png');
+      report.writeln(
+          'fullscreen: mode=${ctrl.displayMode} hudVisible=${ctrl.isHudVisible}');
+      ctrl.exitFullscreenOrMini();
+      await Future<void>.delayed(const Duration(milliseconds: 200));
     }
 
     await File('$outDir/report.txt').writeAsString(report.toString());
@@ -147,9 +158,12 @@ class _MiPlayerAppState extends State<MiPlayerApp> {
 
   @override
   Widget build(BuildContext context) {
-    final shell = PlayerShell(
-      controller: _controller,
-      registerGlobalKeys: widget.registerGlobalKeys,
+    // Exclude semantics on the root shell to avoid Flutter Windows AXTree crashes during resize/fullscreen.
+    final shell = ExcludeSemantics(
+      child: PlayerShell(
+        controller: _controller,
+        registerGlobalKeys: widget.registerGlobalKeys,
+      ),
     );
 
     return MaterialApp(

@@ -83,6 +83,7 @@ abstract class PlayerControllerBase extends ChangeNotifier {
   void toggleRemainingTime();
   void notifyPointerActivity();
   void notifyMouseExitedViewport();
+  void setControlsHovered(bool hovered);
   void setModalOverlayOpen(bool open);
   void setGlobalOccluder(String id, Rect globalRect);
   void clearGlobalOccluder(String id);
@@ -173,6 +174,7 @@ class PlayerController extends PlayerControllerBase {
   bool _isQuickSettingsOpen = false;
   bool _isAlwaysOnTop = false;
   bool _isHudVisible = true;
+  bool _isHoveringControls = false;
   bool _showRemainingTime = false;
   bool _isScrubbing = false;
 
@@ -361,6 +363,7 @@ class PlayerController extends PlayerControllerBase {
   @override
   void clearGlobalOccluder(String id) {
     if (_globalOccluders.remove(id) != null) {
+      _scheduleHudAutoHide();
       notifyListeners();
     }
   }
@@ -382,6 +385,7 @@ class PlayerController extends PlayerControllerBase {
     }
     unawaited(_host.updateVideoViewport(
       visible: visible,
+      hudVisible: _isHudVisible,
       stageRect: stageRect,
       occluders: combined,
     ));
@@ -461,13 +465,17 @@ class PlayerController extends PlayerControllerBase {
 
   void _scheduleHudAutoHide() {
     _hudTimer?.cancel();
-    if (_displayMode != DisplayMode.fullscreen || _isQuickSettingsOpen) {
+    if (_displayMode != DisplayMode.fullscreen ||
+        _isQuickSettingsOpen ||
+        _isHoveringControls ||
+        _globalOccluders.isNotEmpty) {
       return;
     }
-    _hudTimer = Timer(const Duration(seconds: 3), () {
+    _hudTimer = Timer(const Duration(milliseconds: 2500), () {
       if (_displayMode == DisplayMode.fullscreen &&
-          _snapshot.state.isPlaying &&
-          !_isQuickSettingsOpen) {
+          !_isQuickSettingsOpen &&
+          !_isHoveringControls &&
+          _globalOccluders.isEmpty) {
         _isHudVisible = false;
         notifyListeners();
       }
@@ -486,13 +494,31 @@ class PlayerController extends PlayerControllerBase {
   @override
   void notifyMouseExitedViewport() {
     if (_displayMode == DisplayMode.fullscreen &&
-        _snapshot.state.isPlaying &&
-        !_isQuickSettingsOpen) {
+        !_isQuickSettingsOpen &&
+        !_isHoveringControls &&
+        _globalOccluders.isEmpty) {
       _hudTimer?.cancel();
-      _hudTimer = Timer(const Duration(milliseconds: 500), () {
-        _isHudVisible = false;
-        notifyListeners();
+      _hudTimer = Timer(const Duration(milliseconds: 450), () {
+        if (!_isHoveringControls && _globalOccluders.isEmpty) {
+          _isHudVisible = false;
+          notifyListeners();
+        }
       });
+    }
+  }
+
+  @override
+  void setControlsHovered(bool hovered) {
+    if (_isHoveringControls == hovered) return;
+    _isHoveringControls = hovered;
+    if (hovered) {
+      _hudTimer?.cancel();
+      if (!_isHudVisible) {
+        _isHudVisible = true;
+        notifyListeners();
+      }
+    } else {
+      _scheduleHudAutoHide();
     }
   }
 

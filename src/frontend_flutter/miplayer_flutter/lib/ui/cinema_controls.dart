@@ -43,21 +43,172 @@ class _CinemaControlsState extends State<CinemaControls> {
         ? '-${formatDurationMs((durMs - curMs).clamp(0, durMs))}'
         : formatDurationMs(durMs);
 
-    return Container(
-      decoration: BoxDecoration(
-        gradient: widget.floatingOverlay
-            ? const LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Colors.transparent, Color(0xE608080A)],
-              )
-            : null,
-        color: widget.floatingOverlay ? null : MiColors.bgPrimary,
-        border: widget.floatingOverlay
-            ? null
-            : const Border(
-                top: BorderSide(color: MiColors.border, width: 1),
+    final seekRow = Row(
+      children: [
+        Text(
+          formatDurationMs(curMs),
+          style: const TextStyle(
+            color: MiColors.textPrimary,
+            fontSize: 12,
+            fontFeatures: [FontFeature.tabularFigures()],
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: _CinemaSeekBar(
+            controller: c,
+            progress: progress,
+            durationMs: durMs,
+            abStartRatio: (c.abStartMs != null && durMs > 0)
+                ? (c.abStartMs! / durMs).clamp(0.0, 1.0)
+                : null,
+            abEndRatio: (c.abEndMs != null && durMs > 0)
+                ? (c.abEndMs! / durMs).clamp(0.0, 1.0)
+                : null,
+            onScrubStart: (r) {
+              c.beginScrubbing();
+              setState(() => _dragRatio = r);
+            },
+            onScrubUpdate: (r) => setState(() => _dragRatio = r),
+            onScrubEnd: (r) {
+              setState(() => _dragRatio = null);
+              c.endScrubbing(r);
+            },
+          ),
+        ),
+        const SizedBox(width: 10),
+        GestureDetector(
+          onTap: c.toggleRemainingTime,
+          child: Tooltip(
+            message: 'Nhấn để chuyển Tổng thời lượng / Còn lại',
+            child: Text(
+              rightTimeText,
+              style: const TextStyle(
+                color: MiColors.textSecondary,
+                fontSize: 12,
+                fontFeatures: [FontFeature.tabularFigures()],
               ),
+            ),
+          ),
+        ),
+      ],
+    );
+
+    if (widget.floatingOverlay) {
+      return MouseRegion(
+        onEnter: (_) => c.setControlsHovered(true),
+        onExit: (_) => c.setControlsHovered(false),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+            decoration: BoxDecoration(
+              color: const Color(0xEB141418),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: MiColors.borderSubtle),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0xCC000000),
+                  blurRadius: 28,
+                  offset: Offset(0, 10),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                seekRow,
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    _TransportIcon(
+                      icon: snap.isMuted || snap.volume == 0
+                          ? Icons.volume_off_rounded
+                          : snap.volume < 70
+                              ? Icons.volume_down_rounded
+                              : Icons.volume_up_rounded,
+                      tooltip: 'Tắt / Bật tiếng (M)',
+                      onPressed: c.toggleMute,
+                    ),
+                    SizedBox(
+                      width: 72,
+                      child: _VolumeTrack(
+                        volume: snap.isMuted ? 0 : snap.volume,
+                        onChanged: (v) => c.setVolume(v),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      '${snap.isMuted ? 0 : snap.volume}%',
+                      style: const TextStyle(
+                        color: MiColors.textSecondary,
+                        fontSize: 11,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    const Spacer(),
+                    _TransportIcon(
+                      icon: Icons.skip_previous_rounded,
+                      tooltip: 'Bài trước',
+                      onPressed: c.prevTrack,
+                    ),
+                    _TransportIcon(
+                      icon: Icons.replay_10_rounded,
+                      tooltip: 'Tua lùi 10 giây (←)',
+                      onPressed: () => c.seekRelativeMs(-10000),
+                    ),
+                    const SizedBox(width: 4),
+                    _PlayPauseCircleButton(
+                      isPlaying: snap.state.isPlaying,
+                      size: 38,
+                      onTap: c.togglePlayPause,
+                    ),
+                    const SizedBox(width: 4),
+                    _TransportIcon(
+                      icon: Icons.forward_10_rounded,
+                      tooltip: 'Tua tới 10 giây (→)',
+                      onPressed: () => c.seekRelativeMs(10000),
+                    ),
+                    _TransportIcon(
+                      icon: Icons.skip_next_rounded,
+                      tooltip: 'Bài tiếp theo',
+                      onPressed: c.nextTrack,
+                    ),
+                    const Spacer(),
+                    _SpeedPickerPill(
+                      controller: c,
+                      rate: snap.rate,
+                      onSelected: c.setRate,
+                    ),
+                    const SizedBox(width: 4),
+                    _TransportIcon(
+                      icon: Icons.tune_rounded,
+                      tooltip: 'Cài đặt hình ảnh & âm thanh',
+                      active: c.isQuickSettingsOpen,
+                      onPressed: () =>
+                          c.setQuickSettingsOpen(!c.isQuickSettingsOpen),
+                    ),
+                    _TransportIcon(
+                      icon: Icons.fullscreen_exit_rounded,
+                      tooltip: 'Thoát toàn màn hình (F / Esc)',
+                      active: true,
+                      onPressed: c.exitFullscreenOrMini,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      decoration: const BoxDecoration(
+        color: MiColors.bgPrimary,
+        border: Border(
+          top: BorderSide(color: MiColors.border, width: 1),
+        ),
       ),
       padding: EdgeInsets.fromLTRB(
         isMini ? 10 : 18,
@@ -68,57 +219,7 @@ class _CinemaControlsState extends State<CinemaControls> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Row 1: Elapsed Time + Cinema Red Seek Bar + Total/Remaining Time
-          Row(
-            children: [
-              Text(
-                formatDurationMs(curMs),
-                style: const TextStyle(
-                  color: MiColors.textPrimary,
-                  fontSize: 12,
-                  fontFeatures: [FontFeature.tabularFigures()],
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _CinemaSeekBar(
-                  controller: c,
-                  progress: progress,
-                  durationMs: durMs,
-                  abStartRatio: (c.abStartMs != null && durMs > 0)
-                      ? (c.abStartMs! / durMs).clamp(0.0, 1.0)
-                      : null,
-                  abEndRatio: (c.abEndMs != null && durMs > 0)
-                      ? (c.abEndMs! / durMs).clamp(0.0, 1.0)
-                      : null,
-                  onScrubStart: (r) {
-                    c.beginScrubbing();
-                    setState(() => _dragRatio = r);
-                  },
-                  onScrubUpdate: (r) => setState(() => _dragRatio = r),
-                  onScrubEnd: (r) {
-                    setState(() => _dragRatio = null);
-                    c.endScrubbing(r);
-                  },
-                ),
-              ),
-              const SizedBox(width: 12),
-              GestureDetector(
-                onTap: c.toggleRemainingTime,
-                child: Tooltip(
-                  message: 'Nhấn để chuyển Tổng thời lượng / Còn lại',
-                  child: Text(
-                    rightTimeText,
-                    style: const TextStyle(
-                      color: MiColors.textSecondary,
-                      fontSize: 12,
-                      fontFeatures: [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
+          seekRow,
           SizedBox(height: isMini ? 4 : 8),
 
           // Row 2: Volume | Main Transport | Speed & View Modes
@@ -563,11 +664,25 @@ class _CinemaSeekBarState extends State<_CinemaSeekBar> {
   }
 }
 
-class _VolumeTrack extends StatelessWidget {
+class _VolumeTrack extends StatefulWidget {
   const _VolumeTrack({required this.volume, required this.onChanged});
 
   final int volume;
   final ValueChanged<int> onChanged;
+
+  @override
+  State<_VolumeTrack> createState() => _VolumeTrackState();
+}
+
+class _VolumeTrackState extends State<_VolumeTrack> {
+  final FocusNode _noFocus =
+      FocusNode(skipTraversal: true, canRequestFocus: false);
+
+  @override
+  void dispose() {
+    _noFocus.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -581,10 +696,11 @@ class _VolumeTrack extends StatelessWidget {
         thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
       ),
       child: Slider(
-        value: volume.clamp(0, 200).toDouble(),
+        focusNode: _noFocus,
+        value: widget.volume.clamp(0, 200).toDouble(),
         min: 0,
         max: 200,
-        onChanged: (v) => onChanged(v.round()),
+        onChanged: (v) => widget.onChanged(v.round()),
       ),
     );
   }

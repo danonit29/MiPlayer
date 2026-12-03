@@ -212,20 +212,17 @@ class _VideoStageState extends State<VideoStage> {
               ),
             ),
 
-          // 7. Floating Fullscreen HUD controls
+          // 7. Floating Fullscreen Compact Dock (centered bottom pill, auto-hides like YT)
           if (widget.floatingControls != null)
             Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: AnimatedSlide(
-                duration: const Duration(milliseconds: 200),
-                offset: controller.isHudVisible
-                    ? Offset.zero
-                    : const Offset(0, 0.25),
+              left: 16,
+              right: 16,
+              bottom: 20,
+              child: Center(
                 child: AnimatedOpacity(
-                  duration: const Duration(milliseconds: 200),
+                  duration: const Duration(milliseconds: 180),
                   opacity: controller.isHudVisible ? 1.0 : 0.0,
+                  onEnd: _syncViewportAfterFrame,
                   child: IgnorePointer(
                     ignoring: !controller.isHudVisible,
                     child: KeyedSubtree(
@@ -832,11 +829,13 @@ class _AdjustSlider extends StatelessWidget {
             trackHeight: 3,
             thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
           ),
-          child: Slider(
-            value: value.clamp(min, max),
-            min: min,
-            max: max,
-            onChanged: onChanged,
+          child: ExcludeFocus(
+            child: Slider(
+              value: value.clamp(min, max),
+              min: min,
+              max: max,
+              onChanged: onChanged,
+            ),
           ),
         ),
       ],

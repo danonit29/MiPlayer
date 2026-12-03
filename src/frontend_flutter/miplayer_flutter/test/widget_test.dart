@@ -1,6 +1,7 @@
 import 'dart:ffi' as ffi;
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show ConstrainedBox;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miplayer_flutter/controllers/player_controller.dart';
 import 'package:miplayer_flutter/ffi/miplayer_bindings.dart';
@@ -44,10 +45,13 @@ class FakePlayerController extends PlayerControllerBase {
   String _search = '';
   PlaylistSortMode _sort = PlaylistSortMode.manual;
   int _lastSeekDelta = 0;
+  int _lastVolDelta = 0;
+  int _volume = 100;
   int _pauseCount = 0;
   int _resumeCount = 0;
   int _stopCount = 0;
   double _rate = 1.0;
+  bool _isHudVisible = true;
   final Map<String, Rect> _occluders = {};
 
   @override
@@ -90,7 +94,7 @@ class FakePlayerController extends PlayerControllerBase {
   @override
   bool get isAlwaysOnTop => _isAlwaysOnTop;
   @override
-  bool get isHudVisible => true;
+  bool get isHudVisible => _isHudVisible;
   @override
   bool get showRemainingTime => _showRemaining;
   @override
@@ -126,8 +130,8 @@ class FakePlayerController extends PlayerControllerBase {
       isMuted: false,
       isSeekable: true,
       hasVideo: true,
-      volume: 100,
-      rate: 1.0,
+      volume: _volume,
+      rate: _rate,
       position: duration > 0 ? ms / duration : 0.0,
       bufferingPct: 100,
       timeMs: ms,
@@ -203,9 +207,16 @@ class FakePlayerController extends PlayerControllerBase {
   @override
   void endScrubbing(double ratio) => seekNormalized(ratio);
   @override
-  void setVolume(int vol) {}
+  void setVolume(int vol) {
+    _volume = vol.clamp(0, 200);
+    setPlayingAt(_snapshot.timeMs, duration: _snapshot.durationMs);
+  }
+
   @override
-  void adjustVolume(int delta) {}
+  void adjustVolume(int delta) {
+    _lastVolDelta = delta;
+    setVolume(_volume + delta);
+  }
   @override
   void toggleMute() {}
   @override
@@ -258,9 +269,21 @@ class FakePlayerController extends PlayerControllerBase {
   }
 
   @override
-  void notifyPointerActivity() {}
+  void notifyPointerActivity() {
+    _isHudVisible = true;
+    notifyListeners();
+  }
+
   @override
-  void notifyMouseExitedViewport() {}
+  void notifyMouseExitedViewport() {
+    if (_mode == DisplayMode.fullscreen) {
+      _isHudVisible = false;
+      notifyListeners();
+    }
+  }
+
+  @override
+  void setControlsHovered(bool hovered) {}
   @override
   void setModalOverlayOpen(bool open) {}
   @override
@@ -460,5 +483,46 @@ void main() {
 
     expect(fake._rate, 1.5);
     expect(fake._occluders.containsKey('speed_menu'), isFalse);
+  });
+
+  testWidgets(
+      'Fullscreen renders compact floating dock and ArrowUp/Down adjusts volume',
+      (tester) async {
+    tester.view.physicalSize = const Size(1280, 740);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final fake = FakePlayerController()..setPlayingAt(60000);
+    fake.toggleDisplayMode(DisplayMode.fullscreen);
+    await tester.pumpWidget(MiPlayerApp(controller: fake));
+    await tester.pump();
+
+    // Floating dock should be compact (<= 640px wide) and centered
+    final dockFinder = find.byWidgetPredicate(
+      (w) => w is ConstrainedBox && w.constraints.maxWidth == 640,
+    );
+    expect(dockFinder, findsOneWidget);
+    final dockSize = tester.getSize(dockFinder);
+    expect(dockSize.width, lessThanOrEqualTo(640));
+
+    // ArrowUp / ArrowDown adjusts volume; ArrowLeft / ArrowRight seeks
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pump();
+    expect(fake._lastVolDelta, 5);
+    expect(fake._volume, 105);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    expect(fake._lastVolDelta, -5);
+    expect(fake._volume, 100);
+
+    // Hide HUD simulates YT auto-hide -> exit fullscreen button hidden visually
+    fake.notifyMouseExitedViewport();
+    await tester.pumpAndSettle();
+    expect(fake.isHudVisible, isFalse);
+
+    fake.notifyPointerActivity();
+    await tester.pumpAndSettle();
+    expect(fake.isHudVisible, isTrue);
   });
 }
