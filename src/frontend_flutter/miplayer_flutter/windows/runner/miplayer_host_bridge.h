@@ -14,6 +14,8 @@
 #include <string>
 #include <vector>
 
+#include "fullscreen_dock_overlay.h"
+
 // Bridges Win32 native capabilities: D3D11 hardware-accelerated video child HWND
 // with HRGN cutout for Flutter overlays (OSD, Subtitles, Quick Settings, HUD),
 // frameless custom chrome, drag-drop, and native file dialogs.
@@ -58,6 +60,7 @@ class MiPlayerHostBridge {
   void EnsureVideoSurfaceZOrder();
 
   void SetFullscreen(bool fullscreen);
+  void SyncDockOverlayVisibility();
   void SetAlwaysOnTop(bool always_on_top);
   void SetWindowBounds(int width, int height, int min_width, int min_height);
   flutter::EncodableValue PickFiles(const std::wstring& title,
@@ -87,7 +90,11 @@ class MiPlayerHostBridge {
   std::atomic<void*> controller_ptr_{nullptr};
   bool video_visible_ = false;
   bool hud_visible_ = true;
+  bool window_active_ = true;
   ULONGLONG last_hover_tick_ = 0;
+
+  std::unique_ptr<FullscreenDockOverlay> dock_overlay_;
+  FullscreenDockOverlay::State last_dock_state_;
 
   bool is_fullscreen_ = false;
   bool always_on_top_ = false;

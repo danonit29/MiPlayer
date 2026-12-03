@@ -114,9 +114,31 @@ MiPlayerHostBridge::MiPlayerHostBridge(HWND hwnd,
   LoadCoreDll();
   CreateVideoSurface();
   SetupMethodChannel();
+  dock_overlay_ = std::make_unique<FullscreenDockOverlay>(
+      hwnd_,
+      [this](const std::string& action, double value) {
+        if (channel_) {
+          flutter::EncodableMap payload;
+          payload[flutter::EncodableValue("action")] =
+              flutter::EncodableValue(action);
+          payload[flutter::EncodableValue("value")] =
+              flutter::EncodableValue(value);
+          channel_->InvokeMethod(
+              "onDockAction",
+              std::make_unique<flutter::EncodableValue>(payload));
+        }
+      },
+      [this](bool hovered) {
+        if (channel_) {
+          channel_->InvokeMethod(
+              "onDockHover",
+              std::make_unique<flutter::EncodableValue>(hovered));
+        }
+      });
 }
 
 MiPlayerHostBridge::~MiPlayerHostBridge() {
+  dock_overlay_.reset();
   if (key_hook_) {
     UnhookWindowsHookEx(key_hook_);
     key_hook_ = nullptr;
@@ -358,6 +380,50 @@ void MiPlayerHostBridge::HandleMethodCall(
     return;
   }
 
+  if (method == "updateFullscreenDock") {
+    if (args) {
+      auto read_bool = [&](const char* k, bool fb) {
+        auto it = args->find(flutter::EncodableValue(k));
+        if (it != args->end() && std::holds_alternative<bool>(it->second)) {
+          return std::get<bool>(it->second);
+        }
+        return fb;
+      };
+      auto read_i64 = [&](const char* k, int64_t fb) {
+        auto it = args->find(flutter::EncodableValue(k));
+        if (it != args->end()) {
+          if (const auto* p = std::get_if<int64_t>(&it->second)) return *p;
+          if (const auto* p = std::get_if<int32_t>(&it->second)) {
+            return static_cast<int64_t>(*p);
+          }
+        }
+        return fb;
+      };
+      auto read_str = [&](const char* k, const std::wstring& fb) {
+        auto it = args->find(flutter::EncodableValue(k));
+        if (it != args->end() &&
+            std::holds_alternative<std::string>(it->second)) {
+          return Utf8ToWide(std::get<std::string>(it->second));
+        }
+        return fb;
+      };
+      last_dock_state_.visible = read_bool("visible", false);
+      last_dock_state_.playing = read_bool("playing", false);
+      last_dock_state_.muted = read_bool("muted", false);
+      last_dock_state_.quick_settings_open =
+          read_bool("quickSettingsOpen", false);
+      last_dock_state_.time_ms = read_i64("timeMs", 0);
+      last_dock_state_.duration_ms = read_i64("durationMs", 0);
+      last_dock_state_.volume = static_cast<int>(read_i64("volume", 100));
+      last_dock_state_.rate = ReadDouble(*args, "rate", 1.0);
+      last_dock_state_.time_text = read_str("timeText", L"00:00");
+      last_dock_state_.duration_text = read_str("durationText", L"00:00");
+    }
+    SyncDockOverlayVisibility();
+    result->Success(flutter::EncodableValue(true));
+    return;
+  }
+
   if (method == "pickFiles") {
     std::wstring title = L"Chọn file";
     bool allow_multiple = true;
@@ -469,6 +535,7 @@ void MiPlayerHostBridge::UpdateVideoViewport(
   }
 
   if (hud_changed && is_fullscreen_) {
+    SyncDockOverlayVisibility();
     PostMessage(video_hwnd_, WM_SETCURSOR,
                 reinterpret_cast<WPARAM>(video_hwnd_),
                 MAKELPARAM(HTCLIENT, WM_MOUSEMOVE));
@@ -509,9 +576,11 @@ void MiPlayerHostBridge::SetFullscreen(bool fullscreen) {
       SetForegroundWindow(hwnd_);
       SetFocus(flutter_view_hwnd_ ? flutter_view_hwnd_ : hwnd_);
       EnsureVideoSurfaceZOrder();
+      SyncDockOverlayVisibility();
     }
   } else {
     is_fullscreen_ = false;
+    SyncDockOverlayVisibility();
     SetWindowLongW(hwnd_, GWL_STYLE, saved_style_);
 
     DWORD corner_pref = 2;  // DWMWCP_ROUND
@@ -525,6 +594,14 @@ void MiPlayerHostBridge::SetFullscreen(bool fullscreen) {
     SetWindowPlacement(hwnd_, &saved_placement_);
     EnsureVideoSurfaceZOrder();
   }
+}
+
+void MiPlayerHostBridge::SyncDockOverlayVisibility() {
+  if (!dock_overlay_) return;
+  FullscreenDockOverlay::State effective = last_dock_state_;
+  effective.visible =
+      is_fullscreen_ && hud_visible_ && window_active_ && last_dock_state_.visible;
+  dock_overlay_->UpdateState(effective);
 }
 
 void MiPlayerHostBridge::SetAlwaysOnTop(bool always_on_top) {
@@ -796,20 +873,29 @@ std::optional<LRESULT> MiPlayerHostBridge::HandleWindowMessage(
       return 0;
 
     case WM_SIZE:
-    case WM_ACTIVATE:
-      if (is_fullscreen_) {
-        const bool active = LOWORD(wparam) != WA_INACTIVE;
-        SetWindowPos(
-            hwnd_,
-            active ? HWND_TOPMOST
-                   : (always_on_top_ ? HWND_TOPMOST : HWND_NOTOPMOST),
-            0, 0, 0, 0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER | SWP_NOACTIVATE);
+      if (is_fullscreen_ && dock_overlay_) {
+        dock_overlay_->SyncMonitorPosition();
       }
       EnsureVideoSurfaceZOrder();
       break;
 
+    case WM_ACTIVATE: {
+      window_active_ = (LOWORD(wparam) != WA_INACTIVE);
+      if (is_fullscreen_) {
+        SetWindowPos(
+            hwnd_,
+            window_active_ ? HWND_TOPMOST
+                           : (always_on_top_ ? HWND_TOPMOST : HWND_NOTOPMOST),
+            0, 0, 0, 0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER | SWP_NOACTIVATE);
+        SyncDockOverlayVisibility();
+      }
+      EnsureVideoSurfaceZOrder();
+      break;
+    }
+
     case WM_CLOSE:
+      if (dock_overlay_) dock_overlay_->SetVisible(false);
       DetachVideoController();
       break;
 

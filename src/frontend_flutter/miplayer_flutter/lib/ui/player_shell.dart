@@ -202,13 +202,14 @@ class _PlayerShellState extends State<PlayerShell> {
                 !isMini &&
                 constraints.maxWidth >= 700;
 
-            final floatingControls = isFullscreen
-                ? CinemaControls(
-                    controller: c,
-                    floatingOverlay: true,
-                    compact: isCompact,
-                  )
-                : null;
+            final floatingControls =
+                (isFullscreen && !c.usesNativeFullscreenDock)
+                    ? CinemaControls(
+                        controller: c,
+                        floatingOverlay: true,
+                        compact: isCompact,
+                      )
+                    : null;
 
             return Focus(
               focusNode: _rootFocusNode,

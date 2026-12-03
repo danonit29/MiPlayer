@@ -10,6 +10,8 @@ class HostBridge {
     this.onVideoDoubleTap,
     this.onVideoHover,
     this.onVideoWheel,
+    this.onDockAction,
+    this.onDockHover,
   });
 
   static const MethodChannel _channel = MethodChannel('com.miplayer/host');
@@ -19,9 +21,12 @@ class HostBridge {
   final VoidCallback? onVideoDoubleTap;
   final VoidCallback? onVideoHover;
   final void Function(int delta)? onVideoWheel;
+  final void Function(String action, double value)? onDockAction;
+  final void Function(bool hovered)? onDockHover;
 
   bool _initialized = false;
   String _lastViewportSig = '';
+  String _lastDockSig = '';
 
   void ensureInitialized() {
     if (_initialized) return;
@@ -43,6 +48,15 @@ class HostBridge {
         case 'onVideoWheel':
           final delta = call.arguments as int? ?? 0;
           if (delta != 0) onVideoWheel?.call(delta);
+        case 'onDockAction':
+          final args = call.arguments as Map<dynamic, dynamic>?;
+          final action = args?['action'] as String? ?? '';
+          final rawVal = args?['value'];
+          final val = rawVal is num ? rawVal.toDouble() : 0.0;
+          if (action.isNotEmpty) onDockAction?.call(action, val);
+        case 'onDockHover':
+          final hovered = call.arguments as bool? ?? false;
+          onDockHover?.call(hovered);
       }
       return null;
     });
@@ -116,6 +130,39 @@ class HostBridge {
               'h': r.height,
             },
         ],
+      });
+    } catch (_) {}
+  }
+
+  Future<void> updateFullscreenDock({
+    required bool visible,
+    required bool playing,
+    required bool muted,
+    required bool quickSettingsOpen,
+    required int timeMs,
+    required int durationMs,
+    required int volume,
+    required double rate,
+    required String timeText,
+    required String durationText,
+  }) async {
+    final sig =
+        '$visible|$playing|$muted|$quickSettingsOpen|$timeMs|$durationMs|$volume|${rate.toStringAsFixed(2)}|$timeText|$durationText';
+    if (sig == _lastDockSig) return;
+    _lastDockSig = sig;
+
+    try {
+      await _channel.invokeMethod('updateFullscreenDock', {
+        'visible': visible,
+        'playing': playing,
+        'muted': muted,
+        'quickSettingsOpen': quickSettingsOpen,
+        'timeMs': timeMs,
+        'durationMs': durationMs,
+        'volume': volume,
+        'rate': rate,
+        'timeText': timeText,
+        'durationText': durationText,
       });
     } catch (_) {}
   }

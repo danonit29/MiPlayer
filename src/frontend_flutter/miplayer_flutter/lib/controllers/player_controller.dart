@@ -48,6 +48,7 @@ abstract class PlayerControllerBase extends ChangeNotifier {
   int? get abEndMs;
   OsdPayload? get activeOsd;
   bool get hasActiveMedia;
+  bool get usesNativeFullscreenDock => false;
 
   void openPaths(List<String> paths, {bool playFirst = true});
   void openUrl(String url);
@@ -125,6 +126,8 @@ class PlayerController extends PlayerControllerBase {
       onVideoDoubleTap: _handleVideoDoubleTap,
       onVideoHover: notifyPointerActivity,
       onVideoWheel: _handleVideoWheel,
+      onDockAction: _handleDockAction,
+      onDockHover: setControlsHovered,
     );
     _handle = MiPlayerHandle.create(vlcDir: vlcDir);
     _engineReady = _handle.isEngineReady;
@@ -267,6 +270,73 @@ class PlayerController extends PlayerControllerBase {
           _snapshot.playlistIndex < _playlist.length &&
           _snapshot.state != PlaybackState.idle &&
           _snapshot.state != PlaybackState.stopped);
+
+  @override
+  bool get usesNativeFullscreenDock => autoAttachHost;
+
+  void _handleDockAction(String action, double value) {
+    switch (action) {
+      case 'playPause':
+        togglePlayPause();
+      case 'prev':
+        prevTrack();
+      case 'next':
+        nextTrack();
+      case 'seekBack10':
+        seekRelativeMs(-10000);
+      case 'seekFwd10':
+        seekRelativeMs(10000);
+      case 'seekTo':
+        seekNormalized(value);
+      case 'setVolume':
+        setVolume(value.round());
+      case 'toggleMute':
+        toggleMute();
+      case 'cycleSpeed':
+        const speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+        var nextIdx = 2;
+        for (int i = 0; i < speeds.length; i++) {
+          if ((_snapshot.rate - speeds[i]).abs() < 0.05) {
+            nextIdx = (i + 1) % speeds.length;
+            break;
+          }
+        }
+        setRate(speeds[nextIdx]);
+      case 'toggleQuickSettings':
+        setQuickSettingsOpen(!_isQuickSettingsOpen);
+      case 'exitFullscreen':
+        exitFullscreenOrMini();
+        return;
+    }
+    notifyPointerActivity();
+  }
+
+  void _syncNativeFullscreenDock() {
+    if (!autoAttachHost) return;
+    final durMs = _snapshot.durationMs;
+    final curMs = _snapshot.timeMs;
+    final rightText = _showRemainingTime && durMs > 0
+        ? '-${formatDurationMs((durMs - curMs).clamp(0, durMs))}'
+        : formatDurationMs(durMs);
+    unawaited(_host.updateFullscreenDock(
+      visible: _displayMode == DisplayMode.fullscreen && _isHudVisible,
+      playing: _snapshot.state.isPlaying,
+      muted: _snapshot.isMuted,
+      quickSettingsOpen: _isQuickSettingsOpen,
+      timeMs: curMs,
+      durationMs: durMs,
+      volume: _snapshot.volume,
+      rate: _snapshot.rate,
+      timeText: formatDurationMs(curMs),
+      durationText: rightText,
+    ));
+  }
+
+  @override
+  void notifyListeners() {
+    super.notifyListeners();
+    _syncNativeFullscreenDock();
+  }
 
   @override
   String get currentUri {
