@@ -43,165 +43,186 @@ class _CinemaControlsState extends State<CinemaControls> {
         ? '-${formatDurationMs((durMs - curMs).clamp(0, durMs))}'
         : formatDurationMs(durMs);
 
-    final seekRow = Row(
-      children: [
-        Text(
-          formatDurationMs(curMs),
-          style: const TextStyle(
-            color: MiColors.textPrimary,
-            fontSize: 12,
-            fontFeatures: [FontFeature.tabularFigures()],
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: _CinemaSeekBar(
-            controller: c,
-            progress: progress,
-            durationMs: durMs,
-            abStartRatio: (c.abStartMs != null && durMs > 0)
-                ? (c.abStartMs! / durMs).clamp(0.0, 1.0)
-                : null,
-            abEndRatio: (c.abEndMs != null && durMs > 0)
-                ? (c.abEndMs! / durMs).clamp(0.0, 1.0)
-                : null,
-            onScrubStart: (r) {
-              c.beginScrubbing();
-              setState(() => _dragRatio = r);
-            },
-            onScrubUpdate: (r) => setState(() => _dragRatio = r),
-            onScrubEnd: (r) {
-              setState(() => _dragRatio = null);
-              c.endScrubbing(r);
-            },
-          ),
-        ),
-        const SizedBox(width: 10),
-        GestureDetector(
-          onTap: c.toggleRemainingTime,
-          child: Tooltip(
-            message: 'Nhấn để chuyển Tổng thời lượng / Còn lại',
-            child: Text(
-              rightTimeText,
-              style: const TextStyle(
-                color: MiColors.textSecondary,
-                fontSize: 12,
-                fontFeatures: [FontFeature.tabularFigures()],
+    Widget buildSeekRow({required bool dense}) => Row(
+          children: [
+            Text(
+              formatDurationMs(curMs),
+              style: TextStyle(
+                color: MiColors.textPrimary,
+                fontSize: dense ? 10.5 : 12,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
-          ),
-        ),
-      ],
-    );
+            SizedBox(width: dense ? 8 : 10),
+            Expanded(
+              child: _CinemaSeekBar(
+                controller: c,
+                progress: progress,
+                durationMs: durMs,
+                dense: dense,
+                abStartRatio: (c.abStartMs != null && durMs > 0)
+                    ? (c.abStartMs! / durMs).clamp(0.0, 1.0)
+                    : null,
+                abEndRatio: (c.abEndMs != null && durMs > 0)
+                    ? (c.abEndMs! / durMs).clamp(0.0, 1.0)
+                    : null,
+                onScrubStart: (r) {
+                  c.beginScrubbing();
+                  setState(() => _dragRatio = r);
+                },
+                onScrubUpdate: (r) => setState(() => _dragRatio = r),
+                onScrubEnd: (r) {
+                  setState(() => _dragRatio = null);
+                  c.endScrubbing(r);
+                },
+              ),
+            ),
+            SizedBox(width: dense ? 8 : 10),
+            GestureDetector(
+              onTap: c.toggleRemainingTime,
+              child: Tooltip(
+                message: 'Nhấn để chuyển Tổng thời lượng / Còn lại',
+                child: Text(
+                  rightTimeText,
+                  style: TextStyle(
+                    color: MiColors.textSecondary,
+                    fontSize: dense ? 10.5 : 12,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
 
     if (widget.floatingOverlay) {
       return MouseRegion(
         onEnter: (_) => c.setControlsHovered(true),
         onExit: (_) => c.setControlsHovered(false),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
-            decoration: BoxDecoration(
-              color: const Color(0xEB141418),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: MiColors.borderSubtle),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0xCC000000),
-                  blurRadius: 28,
-                  offset: Offset(0, 10),
-                ),
-              ],
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                seekRow,
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    _TransportIcon(
-                      icon: snap.isMuted || snap.volume == 0
-                          ? Icons.volume_off_rounded
-                          : snap.volume < 70
-                              ? Icons.volume_down_rounded
-                              : Icons.volume_up_rounded,
-                      tooltip: 'Tắt / Bật tiếng (M)',
-                      onPressed: c.toggleMute,
-                    ),
-                    SizedBox(
-                      width: 72,
-                      child: _VolumeTrack(
-                        volume: snap.isMuted ? 0 : snap.volume,
-                        onChanged: (v) => c.setVolume(v),
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      '${snap.isMuted ? 0 : snap.volume}%',
-                      style: const TextStyle(
-                        color: MiColors.textSecondary,
-                        fontSize: 11,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                    const Spacer(),
-                    _TransportIcon(
-                      icon: Icons.skip_previous_rounded,
-                      tooltip: 'Bài trước',
-                      onPressed: c.prevTrack,
-                    ),
-                    _TransportIcon(
-                      icon: Icons.replay_10_rounded,
-                      tooltip: 'Tua lùi 10 giây (←)',
-                      onPressed: () => c.seekRelativeMs(-10000),
-                    ),
-                    const SizedBox(width: 4),
-                    _PlayPauseCircleButton(
-                      isPlaying: snap.state.isPlaying,
-                      size: 38,
-                      onTap: c.togglePlayPause,
-                    ),
-                    const SizedBox(width: 4),
-                    _TransportIcon(
-                      icon: Icons.forward_10_rounded,
-                      tooltip: 'Tua tới 10 giây (→)',
-                      onPressed: () => c.seekRelativeMs(10000),
-                    ),
-                    _TransportIcon(
-                      icon: Icons.skip_next_rounded,
-                      tooltip: 'Bài tiếp theo',
-                      onPressed: c.nextTrack,
-                    ),
-                    const Spacer(),
-                    _SpeedPickerPill(
-                      controller: c,
-                      rate: snap.rate,
-                      onSelected: c.setRate,
-                    ),
-                    const SizedBox(width: 4),
-                    _TransportIcon(
-                      icon: Icons.tune_rounded,
-                      tooltip: 'Cài đặt hình ảnh & âm thanh',
-                      active: c.isQuickSettingsOpen,
-                      onPressed: () =>
-                          c.setQuickSettingsOpen(!c.isQuickSettingsOpen),
-                    ),
-                    _TransportIcon(
-                      icon: Icons.fullscreen_exit_rounded,
-                      tooltip: 'Thoát toàn màn hình (F / Esc)',
-                      active: true,
-                      onPressed: c.exitFullscreenOrMini,
-                    ),
+        child: Opacity(
+          opacity: 0.88,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(10, 3, 10, 4),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Color(0xB8353944),
+                    Color(0xAA252832),
                   ],
                 ),
-              ],
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0x40FFFFFF)),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x33000000),
+                    blurRadius: 12,
+                    offset: Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  buildSeekRow(dense: true),
+                  const SizedBox(height: 2),
+                  Row(
+                    children: [
+                      _TransportIcon(
+                        dense: true,
+                        icon: snap.isMuted || snap.volume == 0
+                            ? Icons.volume_off_rounded
+                            : snap.volume < 70
+                                ? Icons.volume_down_rounded
+                                : Icons.volume_up_rounded,
+                        tooltip: 'Tắt / Bật tiếng (M)',
+                        onPressed: c.toggleMute,
+                      ),
+                      SizedBox(
+                        width: 58,
+                        child: _VolumeTrack(
+                          volume: snap.isMuted ? 0 : snap.volume,
+                          onChanged: (v) => c.setVolume(v),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        '${snap.isMuted ? 0 : snap.volume}%',
+                        style: const TextStyle(
+                          color: MiColors.textSecondary,
+                          fontSize: 10.5,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      const Spacer(),
+                      _TransportIcon(
+                        dense: true,
+                        icon: Icons.skip_previous_rounded,
+                        tooltip: 'Bài trước',
+                        onPressed: c.prevTrack,
+                      ),
+                      _TransportIcon(
+                        dense: true,
+                        icon: Icons.replay_10_rounded,
+                        tooltip: 'Tua lùi 10 giây (←)',
+                        onPressed: () => c.seekRelativeMs(-10000),
+                      ),
+                      const SizedBox(width: 3),
+                      _PlayPauseCircleButton(
+                        isPlaying: snap.state.isPlaying,
+                        size: 26,
+                        onTap: c.togglePlayPause,
+                      ),
+                      const SizedBox(width: 3),
+                      _TransportIcon(
+                        dense: true,
+                        icon: Icons.forward_10_rounded,
+                        tooltip: 'Tua tới 10 giây (→)',
+                        onPressed: () => c.seekRelativeMs(10000),
+                      ),
+                      _TransportIcon(
+                        dense: true,
+                        icon: Icons.skip_next_rounded,
+                        tooltip: 'Bài tiếp theo',
+                        onPressed: c.nextTrack,
+                      ),
+                      const Spacer(),
+                      _SpeedPickerPill(
+                        controller: c,
+                        rate: snap.rate,
+                        dense: true,
+                        onSelected: c.setRate,
+                      ),
+                      const SizedBox(width: 2),
+                      _TransportIcon(
+                        dense: true,
+                        icon: Icons.tune_rounded,
+                        tooltip: 'Cài đặt hình ảnh & âm thanh',
+                        active: c.isQuickSettingsOpen,
+                        onPressed: () =>
+                            c.setQuickSettingsOpen(!c.isQuickSettingsOpen),
+                      ),
+                      _TransportIcon(
+                        dense: true,
+                        icon: Icons.fullscreen_exit_rounded,
+                        tooltip: 'Thoát toàn màn hình (F / Esc)',
+                        active: true,
+                        onPressed: c.exitFullscreenOrMini,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
       );
     }
+
+    final seekRow = buildSeekRow(dense: false);
 
     return Container(
       decoration: const BoxDecoration(
@@ -453,6 +474,7 @@ class _CinemaSeekBar extends StatefulWidget {
     required this.onScrubStart,
     required this.onScrubUpdate,
     required this.onScrubEnd,
+    this.dense = false,
   });
 
   final PlayerControllerBase controller;
@@ -463,6 +485,7 @@ class _CinemaSeekBar extends StatefulWidget {
   final ValueChanged<double> onScrubStart;
   final ValueChanged<double> onScrubUpdate;
   final ValueChanged<double> onScrubEnd;
+  final bool dense;
 
   @override
   State<_CinemaSeekBar> createState() => _CinemaSeekBarState();
@@ -544,7 +567,7 @@ class _CinemaSeekBarState extends State<_CinemaSeekBar> {
               widget.onScrubEnd(r);
             },
             child: SizedBox(
-              height: 24,
+              height: widget.dense ? 16 : 24,
               child: Stack(
                 clipBehavior: Clip.none,
                 alignment: Alignment.centerLeft,
@@ -712,12 +735,14 @@ class _TransportIcon extends StatefulWidget {
     required this.tooltip,
     required this.onPressed,
     this.active = false,
+    this.dense = false,
   });
 
   final IconData icon;
   final String tooltip;
   final VoidCallback onPressed;
   final bool active;
+  final bool dense;
 
   @override
   State<_TransportIcon> createState() => _TransportIconState();
@@ -737,16 +762,16 @@ class _TransportIconState extends State<_TransportIcon> {
         child: GestureDetector(
           onTap: widget.onPressed,
           child: Container(
-            width: 34,
-            height: 34,
-            margin: const EdgeInsets.symmetric(horizontal: 2),
+            width: widget.dense ? 26 : 34,
+            height: widget.dense ? 26 : 34,
+            margin: EdgeInsets.symmetric(horizontal: widget.dense ? 1 : 2),
             decoration: BoxDecoration(
               color: _hovered ? MiColors.elevated : Colors.transparent,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(widget.dense ? 6 : 8),
             ),
             child: Icon(
               widget.icon,
-              size: 19,
+              size: widget.dense ? 16 : 19,
               color: widget.active
                   ? MiColors.primaryRed
                   : (_hovered ? Colors.white : MiColors.textPrimary),
@@ -763,11 +788,13 @@ class _SpeedPickerPill extends StatelessWidget {
     required this.controller,
     required this.rate,
     required this.onSelected,
+    this.dense = false,
   });
 
   final PlayerControllerBase controller;
   final double rate;
   final ValueChanged<double> onSelected;
+  final bool dense;
 
   @override
   Widget build(BuildContext context) {
@@ -790,10 +817,13 @@ class _SpeedPickerPill extends StatelessWidget {
           ),
       ],
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        padding: EdgeInsets.symmetric(
+          horizontal: dense ? 7 : 10,
+          vertical: dense ? 3 : 5,
+        ),
         decoration: BoxDecoration(
           color: MiColors.surface,
-          borderRadius: BorderRadius.circular(7),
+          borderRadius: BorderRadius.circular(dense ? 6 : 7),
           border: Border.all(color: MiColors.border),
         ),
         child: Row(
@@ -801,15 +831,15 @@ class _SpeedPickerPill extends StatelessWidget {
           children: [
             Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 color: MiColors.textPrimary,
-                fontSize: 12,
+                fontSize: dense ? 10.5 : 12,
                 fontWeight: FontWeight.w600,
               ),
             ),
             const SizedBox(width: 2),
-            const Icon(Icons.keyboard_arrow_down_rounded,
-                size: 16, color: MiColors.textSecondary),
+            Icon(Icons.keyboard_arrow_down_rounded,
+                size: dense ? 14 : 16, color: MiColors.textSecondary),
           ],
         ),
       ),

@@ -152,7 +152,7 @@ class _VideoStageState extends State<VideoStage> {
             Positioned(
               left: 36,
               right: 36,
-              bottom: (isFullscreen && controller.isHudVisible) ? 108 : 26,
+              bottom: (isFullscreen && controller.isHudVisible) ? 68 : 26,
               child: IgnorePointer(
                 child: Center(
                   child: Container(
@@ -212,12 +212,12 @@ class _VideoStageState extends State<VideoStage> {
               ),
             ),
 
-          // 7. Floating Fullscreen Compact Dock (centered bottom pill, auto-hides like YT)
+          // 7. Floating Fullscreen Compact Dock (centered bottom pill, auto-hides after 1s)
           if (widget.floatingControls != null)
             Positioned(
               left: 16,
               right: 16,
-              bottom: 20,
+              bottom: 6,
               child: Center(
                 child: AnimatedOpacity(
                   duration: const Duration(milliseconds: 180),

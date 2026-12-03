@@ -485,27 +485,51 @@ void MiPlayerHostBridge::EnsureVideoSurfaceZOrder() {
 void MiPlayerHostBridge::SetFullscreen(bool fullscreen) {
   if (is_fullscreen_ == fullscreen || !IsWindow(hwnd_)) return;
   if (fullscreen) {
+    saved_style_ = GetWindowLongW(hwnd_, GWL_STYLE);
     GetWindowPlacement(hwnd_, &saved_placement_);
 
     MONITORINFO mi{sizeof(MONITORINFO)};
     if (GetMonitorInfo(MonitorFromWindow(hwnd_, MONITOR_DEFAULTTOPRIMARY),
                        &mi)) {
       is_fullscreen_ = true;
+      const LONG fs_style =
+          (saved_style_ & ~(WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX |
+                            WS_MAXIMIZEBOX | WS_SYSMENU | WS_MAXIMIZE)) |
+          WS_CLIPCHILDREN;
+      SetWindowLongW(hwnd_, GWL_STYLE, fs_style);
+
+      DWORD corner_pref = 1;  // DWMWCP_DONOTROUND
+      DwmSetWindowAttribute(hwnd_, DWMWA_WINDOW_CORNER_PREFERENCE, &corner_pref,
+                            sizeof(corner_pref));
+
       const int mon_w = mi.rcMonitor.right - mi.rcMonitor.left;
       const int mon_h = mi.rcMonitor.bottom - mi.rcMonitor.top;
-      // Leave 1px height margin to avoid NVIDIA/ANGLE OpenGL exclusive-fullscreen
-      // swapchain promotion conflicting with the D3D11 child HWND.
-      SetWindowPos(hwnd_, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top, mon_w,
-                   mon_h > 1 ? mon_h - 1 : mon_h,
-                   SWP_NOOWNERZORDER | SWP_NOACTIVATE);
+      SetWindowPos(hwnd_, HWND_TOPMOST, mi.rcMonitor.left, mi.rcMonitor.top,
+                   mon_w, mon_h, SWP_FRAMECHANGED | SWP_NOOWNERZORDER);
+      SetForegroundWindow(hwnd_);
+      SetFocus(flutter_view_hwnd_ ? flutter_view_hwnd_ : hwnd_);
+      EnsureVideoSurfaceZOrder();
     }
   } else {
     is_fullscreen_ = false;
+    SetWindowLongW(hwnd_, GWL_STYLE, saved_style_);
+
+    DWORD corner_pref = 2;  // DWMWCP_ROUND
+    DwmSetWindowAttribute(hwnd_, DWMWA_WINDOW_CORNER_PREFERENCE, &corner_pref,
+                          sizeof(corner_pref));
+
+    SetWindowPos(hwnd_, always_on_top_ ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0,
+                 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER | SWP_FRAMECHANGED |
+                     SWP_NOACTIVATE);
     SetWindowPlacement(hwnd_, &saved_placement_);
+    EnsureVideoSurfaceZOrder();
   }
 }
 
 void MiPlayerHostBridge::SetAlwaysOnTop(bool always_on_top) {
+  always_on_top_ = always_on_top;
+  if (is_fullscreen_) return;
   SetWindowPos(hwnd_, always_on_top ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,
                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 }
@@ -773,6 +797,15 @@ std::optional<LRESULT> MiPlayerHostBridge::HandleWindowMessage(
 
     case WM_SIZE:
     case WM_ACTIVATE:
+      if (is_fullscreen_) {
+        const bool active = LOWORD(wparam) != WA_INACTIVE;
+        SetWindowPos(
+            hwnd_,
+            active ? HWND_TOPMOST
+                   : (always_on_top_ ? HWND_TOPMOST : HWND_NOTOPMOST),
+            0, 0, 0, 0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER | SWP_NOACTIVATE);
+      }
       EnsureVideoSurfaceZOrder();
       break;
 

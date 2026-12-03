@@ -471,7 +471,7 @@ class PlayerController extends PlayerControllerBase {
         _globalOccluders.isNotEmpty) {
       return;
     }
-    _hudTimer = Timer(const Duration(milliseconds: 2500), () {
+    _hudTimer = Timer(const Duration(milliseconds: 1000), () {
       if (_displayMode == DisplayMode.fullscreen &&
           !_isQuickSettingsOpen &&
           !_isHoveringControls &&

@@ -90,6 +90,7 @@ class MiPlayerHostBridge {
   ULONGLONG last_hover_tick_ = 0;
 
   bool is_fullscreen_ = false;
+  bool always_on_top_ = false;
   WINDOWPLACEMENT saved_placement_{sizeof(WINDOWPLACEMENT)};
   LONG saved_style_ = WS_OVERLAPPEDWINDOW;
   int min_width_ = 640;

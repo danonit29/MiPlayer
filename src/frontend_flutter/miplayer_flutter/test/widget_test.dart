@@ -497,13 +497,14 @@ void main() {
     await tester.pumpWidget(MiPlayerApp(controller: fake));
     await tester.pump();
 
-    // Floating dock should be compact (<= 640px wide) and centered
+    // Floating dock should be compact (<= 520px wide, <= 60px tall) and centered
     final dockFinder = find.byWidgetPredicate(
-      (w) => w is ConstrainedBox && w.constraints.maxWidth == 640,
+      (w) => w is ConstrainedBox && w.constraints.maxWidth == 520,
     );
     expect(dockFinder, findsOneWidget);
     final dockSize = tester.getSize(dockFinder);
-    expect(dockSize.width, lessThanOrEqualTo(640));
+    expect(dockSize.width, lessThanOrEqualTo(520));
+    expect(dockSize.height, lessThanOrEqualTo(60));
 
     // ArrowUp / ArrowDown adjusts volume; ArrowLeft / ArrowRight seeks
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
