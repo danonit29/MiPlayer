@@ -1,140 +1,76 @@
-# VLC media player
+# MiPlayer
 
-**VLC** is a libre and open source **media player** and **multimedia engine**,
-focused on **playing everything**, and **running everywhere**.
+**MiPlayer** là trình phát đa phương tiện hiện đại dành cho **Windows**, kết hợp giao diện **Flutter Desktop**, lớp điều phối an toàn bằng **Rust (`miplayer_core.dll`)** và lõi giải mã **LibVLC (`3.0.18 Vetinari`)** với bề mặt video **Direct3D 11 (`HWND`) zero-copy** cho khả năng phát mượt video 4K HDR10+.
 
-**VLC** can play most multimedia files, discs, streams, devices and is also able to
-convert, encode, **stream** and manipulate streams into numerous formats.
+---
 
-VLC is used by many over the world, on numerous platforms, for very different use cases.
+## Tính năng nổi bật
 
-The **engine of VLC** can be embedded into 3rd party applications, and is called *libVLC*.
+- **Phát 4K HDR10+ mượt mà (Zero-Copy D3D11)**: Video được render trực tiếp lên cửa sổ con Win32 `MIPLAYER_D3D11_VIDEO_SURFACE` qua LibVLC, không copy pixel qua CPU.
+- **Chế độ Toàn màn hình (Fullscreen) chuẩn điện ảnh**:
+  - Phủ kín hoàn toàn màn hình (`1920x1080`, che thanh Taskbar Windows) và tự nhường Z-order khi chuyển cửa sổ (`Alt+Tab`).
+  - Thanh điều khiển nổi **`WS_EX_LAYERED` (`740 × 64 px`)** trong suốt mờ nhẹ trên nền video/phụ đề, tự động ẩn sau **1 giây** khi không rê chuột và hiện lại khi di chuyển chuột.
+- **Điều khiển & Phím tắt trực quan**:
+  - `←` / `→`: Tua lùi / tới 10 giây (`Shift + ←/→`: 30 giây).
+  - `↑` / `↓`: Tăng / giảm âm lượng (`0% – 200%`).
+  - `Space`: Phát / Tạm dừng.
+  - `F` / `F11` / `Esc`: Bật / Thoát Toàn màn hình.
+  - `M`: Tắt / Bật tiếng.
+  - `T`: Chế độ Rạp chiếu (Theater).
+  - `A`: Đánh dấu lặp đoạn `A-B`.
+- **Quản lý danh sách phát & Phụ đề**:
+  - Hỗ trợ kéo-thả file media, playlist `.m3u` / `.m3u8`, phụ đề `.srt` / `.ass` / `.ssa` / `.vtt`.
+  - Quick Settings điều chỉnh tốc độ phát (`0.5x – 2.0x`), tỷ lệ khung hình, Equalizer, độ sáng/tương phản/bão hòa/gamma, chọn track âm thanh & phụ đề.
 
-**VLC** is part of the [VideoLAN project](https://videolan.org) and
-is developed and supported by a community of volunteers.
+---
 
-The VideoLAN project was started at the university [École Centrale Paris](https://www.centralesupelec.fr/) who
-relicensed VLC under the GPLv2 license in February 2001. Since then, VLC has
-been downloaded **billions** of times.
+## Kiến trúc hệ thống
 
-## License
-
-**VLC** is released under the GPLv2 *(or later)* license.
-*On some platforms, it is de facto GPLv3, because of the licenses of dependencies*.
-
-**libVLC**, the engine is released under the LGPLv2 *(or later)* license. \
-This allows embedding the engine in 3rd party applications, while letting them to be licensed under other licenses.
-
-# Platforms
-
-VLC is available for the following platforms:
-- [Windows] *(from 7 and later, including UWP platforms and all versions of Windows 10)*
-- [macOS] *(10.10 and later)*
-- [GNU/Linux] and affiliated
-- [BSD] and affiliated
-- [Android] *(4.2 and later)*, including Android TV and Android Auto
-- [iOS] *(9 and later)*, including AppleTV and iPadOS
-- Haiku, OS/2 and a few others.
-
-[Windows]: https://www.videolan.org/vlc/download-windows.html
-[macOS]: https://www.videolan.org/vlc/download-macosx.html
-[GNU/Linux]: https://www.videolan.org/vlc/#download
-[BSD]: https://www.videolan.org/vlc/download-freebsd.html
-[Android]: https://www.videolan.org/vlc/download-android.html
-[iOS]: https://www.videolan.org/vlc/download-ios.html
-
-Not all platforms receive the same amount of care, due to our limited resources.
-
-**Nota Bene**: The [Android app](https://code.videolan.org/videolan/vlc-android/) and
-the [iOS app](https://code.videolan.org/videolan/vlc-ios/) are located in different repositories
-than the main one.
-
-# Contributing & Community
-
-**VLC** is maintained by a community of people, and VideoLAN is not paying any of them.\
-The community is composed of developers, helpers, maintainers, designers and writers that want
-this open source project to thrive.
-
-The main development of VLC is done in the C language, but this repository also contains
-plenty of C++, Obj-C, asm and Rust.
-
-Other repositories linked to vlc are done in languages including Kotlin/Java [(Android)](https://code.videolan.org/videolan/vlc-android/),
-Swift [(iOS)](https://code.videolan.org/videolan/vlc-ios/), and C# [(libVLCSharp)](https://code.videolan.org/videolan/libvlcsharp/).
-
-We need help with the following tasks:
-- Coding
-- Packaging for Windows, macOS and Linux distributions
-- Technical writing for the documentation
-- Design
-- Support
-- Community management and communication.
-
-Please contribute :)
-
-We are on IRC. You can find us on the **#videolan** channel on *[Libera.chat]*.
-
-[Libera.chat]: https://libera.chat
-
-## Contributions
-
-Contributions are now done through Merge Requests on our [GitLab repository](https://code.videolan.org/videolan/vlc/).
-
-CI and discussions should be resolved before a Merge Request can be merged.
-
-# libVLC
-
-**libVLC** is an embeddable engine for 3rd party applications and frameworks.
-
-It runs on the same platforms as VLC *(and sometimes on more)* and can provide playback,
-streaming and conversion of multimedia files and streams.
-
-
-**libVLC** has numerous bindings for other languages, such as C++, Python and C#.
-
-# Support
-
-## Links
-
-Some useful links that might help you:
-
-- [VLC web site](https://www.videolan.org/vlc/)
-- [Support](https://www.videolan.org/support/)
-- [Forums](https://forum.videolan.org/)
-- [Wiki](https://wiki.videolan.org/)
-- [Developer's Corner](https://wiki.videolan.org/Developers_Corner)
-- [VLC hacking guide](https://wiki.videolan.org/Hacker_Guide)
-- [Bugtracker](https://code.videolan.org/videolan/vlc/-/issues)
-- [VideoLAN web site](https://www.videolan.org/)
-
-## Source Code sitemap
+```text
+Flutter UI (Dart)  <-- FFI (C ABI) -->  Rust Control Plane (miplayer_core.dll)  -->  LibVLC Engine
+       │
+       └── MethodChannel ("com.miplayer/host") <--> Win32 Host Bridge (C++)
+                                                        ├── MIPLAYER_D3D11_VIDEO_SURFACE (D3D11 HWND + HRGN)
+                                                        └── MIPLAYER_FS_LAYERED_DOCK (WS_EX_LAYERED GDI+)
 ```
-ABOUT-NLS          - Notes on the Free Translation Project.
-AUTHORS            - VLC authors.
-COPYING            - The GPL license.
-COPYING.LIB        - The LGPL license.
-INSTALL            - Installation and building instructions.
-NEWS               - Important modifications between the releases.
-README             - Project summary.
-THANKS             - VLC contributors.
 
-bin/               - VLC binaries.
-bindings/          - libVLC bindings to other languages.
-compat/            - compatibility library for operating systems missing
-                     essential functionalities.
-contrib/           - Facilities for retrieving external libraries and building
-                     them for systems that don't have the right versions.
-doc/               - Miscellaneous documentation.
-extras/analyser    - Code analyser and editor specific files.
-extras/buildsystem - Different build system specific files.
-extras/misc        - Files that don't fit in the other extras/ categories.
-extras/package     - VLC packaging specific files such as spec files.
-extras/tools/      - Facilities for retrieving external building tools needed
-                     for systems that don't have the right versions.
-include/           - Header files.
-lib/               - libVLC source code.
-modules/           - VLC plugins and modules. Most of the code is here.
-po/                - VLC translations.
-share/             - Common resource files.
-src/               - libvlccore source code.
-test/              - Testing system.
-```
+### Cấu trúc thư mục chính
+- `src/rust/miplayer-core/`: Rust Control Plane biên dịch ra `miplayer_core.dll`, quản lý vòng đời player, snapshot FFI, playlist và parser phụ đề an toàn.
+- `src/frontend_flutter/miplayer_flutter/`: Ứng dụng Flutter Desktop (Dart + Win32 C++ runner):
+  - `lib/controllers/player_controller.dart`: Điều phối trạng thái phát, HUD auto-hide, phím tắt và giao tiếp FFI/Host.
+  - `lib/ui/`: Giao diện chính (`player_shell.dart`, `video_stage.dart`, `cinema_controls.dart`, `playlist_sidebar.dart`, `title_bar.dart`).
+  - `windows/runner/miplayer_host_bridge.cpp`: Cầu nối Win32 (D3D11 child HWND, `SetWindowRgn`, fullscreen, drag-drop, hộp thoại chọn file).
+  - `windows/runner/fullscreen_dock_overlay.cpp`: Thanh điều khiển Toàn màn hình `WS_EX_LAYERED` vẽ bằng GDI+.
+
+---
+
+## Hướng dẫn Build & Chạy (Windows)
+
+### Yêu cầu môi trường
+- **Flutter SDK** (hỗ trợ Windows Desktop)
+- **Rust toolchain** (`cargo`, `rustc`)
+- **Visual Studio Build Tools / CMake** (Desktop development with C++)
+
+### Các bước build
+1. **Build Rust Control Plane**:
+   ```powershell
+   cargo build --release -p miplayer-core
+   ```
+2. **Kiểm tra & Chạy test Flutter**:
+   ```powershell
+   cd src/frontend_flutter/miplayer_flutter
+   flutter analyze --no-pub
+   flutter test --no-pub
+   ```
+3. **Build bản Windows Release**:
+   ```powershell
+   flutter build windows --release
+   ```
+   File thực thi sau khi build nằm tại:
+   `src/frontend_flutter/miplayer_flutter/build/windows/x64/runner/Release/miplayer_flutter.exe`
+
+---
+
+## Giấy phép (License)
+
+Dự án sử dụng lõi **LibVLC** (LGPLv2+ / GPLv2+). Vui lòng xem chi tiết trong file `COPYING` và `COPYING.LIB`.
