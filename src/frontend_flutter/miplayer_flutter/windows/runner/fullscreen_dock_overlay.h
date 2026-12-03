@@ -57,9 +57,9 @@ class FullscreenDockOverlay {
     kExitFullscreen,
   };
 
-  static constexpr int kLogicalWidth = 520;
-  static constexpr int kLogicalHeight = 50;
-  static constexpr int kBottomMargin = 6;
+  static constexpr int kLogicalWidth = 740;
+  static constexpr int kLogicalHeight = 64;
+  static constexpr int kBottomMargin = 8;
 
   static LRESULT CALLBACK WndProc(HWND hwnd, UINT message, WPARAM wparam,
                                   LPARAM lparam);

@@ -77,11 +77,27 @@ std::wstring FormatRateLabel(double rate) {
   return std::wstring(buf);
 }
 
-// Logical bounds matching HitTest & Render identically.
-constexpr float kSeekLeft = 52.0f;
-constexpr float kSeekRight = 468.0f;
-constexpr float kVolLeft = 36.0f;
-constexpr float kVolRight = 92.0f;
+// Logical bounds matching HitTest & Render identically (740x64 canvas).
+constexpr float kSeekLeft = 68.0f;
+constexpr float kSeekRight = 672.0f;
+constexpr float kVolLeft = 44.0f;
+constexpr float kVolRight = 122.0f;
+
+constexpr float kRow2Y = 30.0f;
+constexpr float kBtnSize = 28.0f;
+constexpr float kRow2CenterY = 44.0f;
+
+constexpr float kMuteX = 12.0f;
+constexpr float kPrevX = 284.0f;
+constexpr float kBack10X = 318.0f;
+constexpr float kPlayX = 354.0f;
+constexpr float kPlaySize = 32.0f;
+constexpr float kFwd10X = 394.0f;
+constexpr float kNextX = 428.0f;
+constexpr float kSpeedX = 594.0f;
+constexpr float kSpeedW = 48.0f;
+constexpr float kTuneX = 650.0f;
+constexpr float kExitX = 684.0f;
 
 }  // namespace
 
@@ -193,21 +209,27 @@ void FullscreenDockOverlay::UpdateState(const State& state) {
 
 FullscreenDockOverlay::HitZone FullscreenDockOverlay::HitTest(float lx,
                                                               float ly) const {
-  if (ly >= 1.0f && ly <= 18.0f && lx >= kSeekLeft - 4.0f &&
+  if (ly >= 2.0f && ly <= 25.0f && lx >= kSeekLeft - 4.0f &&
       lx <= kSeekRight + 4.0f) {
     return HitZone::kSeekBar;
   }
-  if (ly >= 19.0f && ly <= 47.0f) {
-    if (lx >= 8.0f && lx <= 32.0f) return HitZone::kMute;
-    if (lx > 32.0f && lx <= kVolRight + 4.0f) return HitZone::kVolumeBar;
-    if (lx >= 196.0f && lx < 220.0f) return HitZone::kPrev;
-    if (lx >= 220.0f && lx < 246.0f) return HitZone::kBack10;
-    if (lx >= 246.0f && lx <= 274.0f) return HitZone::kPlayPause;
-    if (lx > 274.0f && lx < 300.0f) return HitZone::kFwd10;
-    if (lx >= 300.0f && lx < 324.0f) return HitZone::kNext;
-    if (lx >= 412.0f && lx < 454.0f) return HitZone::kSpeed;
-    if (lx >= 456.0f && lx < 482.0f) return HitZone::kQuickSettings;
-    if (lx >= 484.0f && lx <= 512.0f) return HitZone::kExitFullscreen;
+  if (ly >= 26.0f && ly <= 61.0f) {
+    if (lx >= kMuteX - 2.0f && lx <= kMuteX + kBtnSize + 2.0f) {
+      return HitZone::kMute;
+    }
+    if (lx >= kVolLeft - 4.0f && lx <= kVolRight + 6.0f) {
+      return HitZone::kVolumeBar;
+    }
+    if (lx >= kPrevX && lx < kPrevX + kBtnSize) return HitZone::kPrev;
+    if (lx >= kBack10X && lx < kBack10X + kBtnSize) return HitZone::kBack10;
+    if (lx >= kPlayX && lx <= kPlayX + kPlaySize) return HitZone::kPlayPause;
+    if (lx >= kFwd10X && lx < kFwd10X + kBtnSize) return HitZone::kFwd10;
+    if (lx >= kNextX && lx < kNextX + kBtnSize) return HitZone::kNext;
+    if (lx >= kSpeedX && lx <= kSpeedX + kSpeedW) return HitZone::kSpeed;
+    if (lx >= kTuneX && lx < kTuneX + kBtnSize) return HitZone::kQuickSettings;
+    if (lx >= kExitX && lx <= kExitX + kBtnSize + 2.0f) {
+      return HitZone::kExitFullscreen;
+    }
   }
   return HitZone::kNone;
 }
@@ -272,12 +294,12 @@ void FullscreenDockOverlay::Render() {
     g.DrawPath(&border_pen, &pill);
 
     Gdiplus::FontFamily font_fam(L"Segoe UI");
-    Gdiplus::Font small_font(&font_fam, 9.5f, Gdiplus::FontStyleRegular,
+    Gdiplus::Font small_font(&font_fam, 10.5f, Gdiplus::FontStyleRegular,
                              Gdiplus::UnitPoint);
-    Gdiplus::Font bold_small(&font_fam, 9.5f, Gdiplus::FontStyleBold,
+    Gdiplus::Font bold_small(&font_fam, 10.5f, Gdiplus::FontStyleBold,
                              Gdiplus::UnitPoint);
-    Gdiplus::SolidBrush text_white(Gdiplus::Color(235, 250, 250, 252));
-    Gdiplus::SolidBrush text_muted(Gdiplus::Color(195, 215, 218, 226));
+    Gdiplus::SolidBrush text_white(Gdiplus::Color(238, 250, 250, 252));
+    Gdiplus::SolidBrush text_muted(Gdiplus::Color(205, 220, 224, 232));
 
     // 2. Top Seekbar Row
     const float pct = (drag_seek_ratio_ >= 0.0f)
@@ -298,46 +320,47 @@ void FullscreenDockOverlay::Render() {
                   static_cast<int64_t>(state_.duration_ms * drag_seek_ratio_))
             : state_.time_text;
     g.DrawString(cur_str.c_str(), -1, &small_font,
-                 Gdiplus::RectF(10.0f, 2.0f, 40.0f, 15.0f), &left_fmt,
+                 Gdiplus::RectF(12.0f, 4.0f, 52.0f, 20.0f), &left_fmt,
                  &text_white);
 
     Gdiplus::StringFormat right_fmt;
     right_fmt.SetAlignment(Gdiplus::StringAlignmentFar);
     right_fmt.SetLineAlignment(Gdiplus::StringAlignmentCenter);
     g.DrawString(state_.duration_text.c_str(), -1, &small_font,
-                 Gdiplus::RectF(470.0f, 2.0f, 40.0f, 15.0f), &right_fmt,
+                 Gdiplus::RectF(676.0f, 4.0f, 52.0f, 20.0f), &right_fmt,
                  &text_muted);
 
     const float seek_w = kSeekRight - kSeekLeft;
     const bool seek_hot =
         (hover_zone_ == HitZone::kSeekBar || active_drag_ == HitZone::kSeekBar);
-    const float track_h = seek_hot ? 4.5f : 3.0f;
-    const float track_y = 9.5f - track_h * 0.5f;
+    const float track_h = seek_hot ? 5.5f : 3.8f;
+    const float track_cy = 14.0f;
+    const float track_y = track_cy - track_h * 0.5f;
 
     Gdiplus::SolidBrush track_bg(Gdiplus::Color(95, 255, 255, 255));
     g.FillRectangle(&track_bg, kSeekLeft, track_y, seek_w, track_h);
 
     if (seek_hover_ratio_ >= 0.0f) {
-      Gdiplus::SolidBrush hover_fill(Gdiplus::Color(85, 255, 255, 255));
+      Gdiplus::SolidBrush hover_fill(Gdiplus::Color(90, 255, 255, 255));
       g.FillRectangle(&hover_fill, kSeekLeft, track_y,
                       seek_w * seek_hover_ratio_, track_h);
     }
 
-    Gdiplus::SolidBrush red_brush(Gdiplus::Color(235, 229, 9, 20));
+    Gdiplus::SolidBrush red_brush(Gdiplus::Color(240, 229, 9, 20));
     g.FillRectangle(&red_brush, kSeekLeft, track_y, seek_w * pct, track_h);
 
     const float thumb_x = kSeekLeft + seek_w * pct;
-    const float thumb_r = seek_hot ? 5.0f : 3.8f;
+    const float thumb_r = seek_hot ? 6.2f : 4.8f;
     Gdiplus::SolidBrush white_brush(Gdiplus::Color(245, 255, 255, 255));
-    g.FillEllipse(&white_brush, thumb_x - thumb_r, 9.5f - thumb_r,
+    g.FillEllipse(&white_brush, thumb_x - thumb_r, track_cy - thumb_r,
                   thumb_r * 2.0f, thumb_r * 2.0f);
 
     // Helper for button hover highlight
     auto drawHoverBg = [&](HitZone z, float x, float y, float w, float h) {
       if (hover_zone_ == z) {
         Gdiplus::GraphicsPath hp;
-        AddRoundedRectPath(hp, x, y, w, h, 5.0f);
-        Gdiplus::SolidBrush hb(Gdiplus::Color(55, 255, 255, 255));
+        AddRoundedRectPath(hp, x, y, w, h, 6.0f);
+        Gdiplus::SolidBrush hb(Gdiplus::Color(60, 255, 255, 255));
         g.FillPath(&hb, &hp);
       }
     };
@@ -345,24 +368,26 @@ void FullscreenDockOverlay::Render() {
     // 3. Volume controls (left)
     const int eff_vol =
         state_.muted ? 0 : (drag_volume_ >= 0 ? drag_volume_ : state_.volume);
-    drawHoverBg(HitZone::kMute, 9.0f, 22.0f, 22.0f, 22.0f);
+    drawHoverBg(HitZone::kMute, kMuteX, kRow2Y, kBtnSize, kBtnSize);
     {
-      // Speaker glyph
-      Gdiplus::PointF spk[6] = {{13.0f, 30.5f}, {16.0f, 30.5f},
-                                {20.0f, 27.0f}, {20.0f, 39.0f},
-                                {16.0f, 35.5f}, {13.0f, 35.5f}};
+      const float cx = kMuteX + 14.0f;
+      const float cy = kRow2CenterY;
+      Gdiplus::PointF spk[6] = {{cx - 7.5f, cy - 3.0f}, {cx - 3.5f, cy - 3.0f},
+                                {cx + 1.5f, cy - 7.5f}, {cx + 1.5f, cy + 7.5f},
+                                {cx - 3.5f, cy + 3.0f}, {cx - 7.5f, cy + 3.0f}};
       g.FillPolygon(&text_white, spk, 6);
       Gdiplus::Pen wave_pen(
           eff_vol == 0 ? Gdiplus::Color(220, 255, 110, 110)
                        : Gdiplus::Color(220, 240, 240, 245),
-          1.4f);
+          1.7f);
       if (eff_vol == 0) {
-        g.DrawLine(&wave_pen, 22.5f, 29.5f, 27.5f, 36.5f);
-        g.DrawLine(&wave_pen, 27.5f, 29.5f, 22.5f, 36.5f);
+        g.DrawLine(&wave_pen, cx + 4.0f, cy - 4.0f, cx + 10.0f, cy + 4.0f);
+        g.DrawLine(&wave_pen, cx + 10.0f, cy - 4.0f, cx + 4.0f, cy + 4.0f);
       } else {
-        g.DrawArc(&wave_pen, 20.5f, 29.5f, 4.0f, 7.0f, -55.0f, 110.0f);
+        g.DrawArc(&wave_pen, cx + 1.5f, cy - 4.5f, 5.0f, 9.0f, -55.0f, 110.0f);
         if (eff_vol >= 70) {
-          g.DrawArc(&wave_pen, 21.0f, 27.0f, 7.0f, 12.0f, -55.0f, 110.0f);
+          g.DrawArc(&wave_pen, cx + 2.0f, cy - 7.5f, 9.0f, 15.0f, -55.0f,
+                    110.0f);
         }
       }
     }
@@ -370,34 +395,41 @@ void FullscreenDockOverlay::Render() {
     // Volume slider
     const float vol_pct = std::clamp(eff_vol / 200.0f, 0.0f, 1.0f);
     const float vol_w = kVolRight - kVolLeft;
-    g.FillRectangle(&track_bg, kVolLeft, 31.5f, vol_w, 3.0f);
-    g.FillRectangle(&red_brush, kVolLeft, 31.5f, vol_w * vol_pct, 3.0f);
+    g.FillRectangle(&track_bg, kVolLeft, kRow2CenterY - 2.0f, vol_w, 4.0f);
+    g.FillRectangle(&red_brush, kVolLeft, kRow2CenterY - 2.0f, vol_w * vol_pct,
+                    4.0f);
     const float vx = kVolLeft + vol_w * vol_pct;
-    g.FillEllipse(&white_brush, vx - 3.8f, 33.0f - 3.8f, 7.6f, 7.6f);
+    g.FillEllipse(&white_brush, vx - 4.8f, kRow2CenterY - 4.8f, 9.6f, 9.6f);
 
     wchar_t vol_buf[16]{};
     swprintf_s(vol_buf, L"%d%%", eff_vol);
     g.DrawString(vol_buf, -1, &small_font,
-                 Gdiplus::RectF(97.0f, 22.0f, 36.0f, 22.0f), &left_fmt,
-                 &text_muted);
+                 Gdiplus::RectF(kVolRight + 8.0f, kRow2Y, 46.0f, kBtnSize),
+                 &left_fmt, &text_muted);
 
     // 4. Center Transport Controls
     // Prev
-    drawHoverBg(HitZone::kPrev, 197.0f, 22.0f, 22.0f, 22.0f);
+    drawHoverBg(HitZone::kPrev, kPrevX, kRow2Y, kBtnSize, kBtnSize);
     {
-      g.FillRectangle(&text_white, 202.5f, 28.0f, 2.0f, 10.0f);
-      Gdiplus::PointF tri[3] = {
-          {213.5f, 28.0f}, {205.5f, 33.0f}, {213.5f, 38.0f}};
+      const float cx = kPrevX + 14.0f;
+      const float cy = kRow2CenterY;
+      g.FillRectangle(&text_white, cx - 7.0f, cy - 6.0f, 2.5f, 12.0f);
+      Gdiplus::PointF tri[3] = {{cx + 6.5f, cy - 6.0f},
+                                {cx - 3.5f, cy},
+                                {cx + 6.5f, cy + 6.0f}};
       g.FillPolygon(&text_white, tri, 3);
     }
 
     // -10s
-    drawHoverBg(HitZone::kBack10, 222.0f, 22.0f, 22.0f, 22.0f);
+    drawHoverBg(HitZone::kBack10, kBack10X, kRow2Y, kBtnSize, kBtnSize);
     {
-      Gdiplus::Pen p(Gdiplus::Color(225, 240, 240, 245), 1.4f);
-      g.DrawArc(&p, 226.5f, 26.5f, 13.0f, 13.0f, 210.0f, 290.0f);
-      Gdiplus::PointF tip[3] = {
-          {227.5f, 27.0f}, {231.0f, 26.0f}, {229.0f, 30.0f}};
+      const float cx = kBack10X + 14.0f;
+      const float cy = kRow2CenterY;
+      Gdiplus::Pen p(Gdiplus::Color(225, 240, 240, 245), 1.7f);
+      g.DrawArc(&p, cx - 7.5f, cy - 7.5f, 15.0f, 15.0f, 210.0f, 290.0f);
+      Gdiplus::PointF tip[3] = {{cx - 6.5f, cy - 7.0f},
+                                {cx - 2.0f, cy - 8.2f},
+                                {cx - 4.5f, cy - 3.5f}};
       g.FillPolygon(&text_white, tip, 3);
     }
 
@@ -406,45 +438,54 @@ void FullscreenDockOverlay::Render() {
       const bool hot = (hover_zone_ == HitZone::kPlayPause);
       Gdiplus::SolidBrush play_bg(hot ? Gdiplus::Color(245, 255, 59, 76)
                                       : Gdiplus::Color(235, 229, 9, 20));
-      g.FillEllipse(&play_bg, 248.0f, 21.0f, 24.0f, 24.0f);
+      g.FillEllipse(&play_bg, kPlayX, 28.0f, kPlaySize, kPlaySize);
+      const float cx = kPlayX + kPlaySize * 0.5f;
+      const float cy = kRow2CenterY;
       if (state_.playing) {
-        g.FillRectangle(&white_brush, 256.2f, 27.5f, 2.6f, 11.0f);
-        g.FillRectangle(&white_brush, 261.2f, 27.5f, 2.6f, 11.0f);
+        g.FillRectangle(&white_brush, cx - 4.8f, cy - 7.0f, 3.2f, 14.0f);
+        g.FillRectangle(&white_brush, cx + 1.6f, cy - 7.0f, 3.2f, 14.0f);
       } else {
-        Gdiplus::PointF play_tri[3] = {
-            {256.8f, 27.2f}, {265.2f, 33.0f}, {256.8f, 38.8f}};
+        Gdiplus::PointF play_tri[3] = {{cx - 4.2f, cy - 7.2f},
+                                     {cx + 6.8f, cy},
+                                     {cx - 4.2f, cy + 7.2f}};
         g.FillPolygon(&white_brush, play_tri, 3);
       }
     }
 
     // +10s
-    drawHoverBg(HitZone::kFwd10, 276.0f, 22.0f, 22.0f, 22.0f);
+    drawHoverBg(HitZone::kFwd10, kFwd10X, kRow2Y, kBtnSize, kBtnSize);
     {
-      Gdiplus::Pen p(Gdiplus::Color(225, 240, 240, 245), 1.4f);
-      g.DrawArc(&p, 280.5f, 26.5f, 13.0f, 13.0f, 270.0f, 290.0f);
-      Gdiplus::PointF tip[3] = {
-          {292.5f, 27.0f}, {289.0f, 26.0f}, {291.0f, 30.0f}};
+      const float cx = kFwd10X + 14.0f;
+      const float cy = kRow2CenterY;
+      Gdiplus::Pen p(Gdiplus::Color(225, 240, 240, 245), 1.7f);
+      g.DrawArc(&p, cx - 7.5f, cy - 7.5f, 15.0f, 15.0f, 270.0f, 290.0f);
+      Gdiplus::PointF tip[3] = {{cx + 6.5f, cy - 7.0f},
+                                {cx + 2.0f, cy - 8.2f},
+                                {cx + 4.5f, cy - 3.5f}};
       g.FillPolygon(&text_white, tip, 3);
     }
 
     // Next
-    drawHoverBg(HitZone::kNext, 301.0f, 22.0f, 22.0f, 22.0f);
+    drawHoverBg(HitZone::kNext, kNextX, kRow2Y, kBtnSize, kBtnSize);
     {
-      Gdiplus::PointF tri[3] = {
-          {306.5f, 28.0f}, {314.5f, 33.0f}, {306.5f, 38.0f}};
+      const float cx = kNextX + 14.0f;
+      const float cy = kRow2CenterY;
+      Gdiplus::PointF tri[3] = {{cx - 6.5f, cy - 6.0f},
+                                {cx + 3.5f, cy},
+                                {cx - 6.5f, cy + 6.0f}};
       g.FillPolygon(&text_white, tri, 3);
-      g.FillRectangle(&text_white, 315.5f, 28.0f, 2.0f, 10.0f);
+      g.FillRectangle(&text_white, cx + 4.5f, cy - 6.0f, 2.5f, 12.0f);
     }
 
     // 5. Right Group: Speed Pill + Quick Settings + Exit Fullscreen
     {
       Gdiplus::GraphicsPath sp_path;
-      AddRoundedRectPath(sp_path, 414.0f, 23.5f, 38.0f, 19.0f, 5.0f);
+      AddRoundedRectPath(sp_path, kSpeedX, 32.0f, kSpeedW, 24.0f, 6.0f);
       Gdiplus::SolidBrush sp_bg(hover_zone_ == HitZone::kSpeed
-                                    ? Gdiplus::Color(90, 255, 255, 255)
-                                    : Gdiplus::Color(48, 255, 255, 255));
+                                    ? Gdiplus::Color(95, 255, 255, 255)
+                                    : Gdiplus::Color(52, 255, 255, 255));
       g.FillPath(&sp_bg, &sp_path);
-      Gdiplus::Pen sp_pen(Gdiplus::Color(65, 255, 255, 255), 0.9f);
+      Gdiplus::Pen sp_pen(Gdiplus::Color(70, 255, 255, 255), 1.0f);
       g.DrawPath(&sp_pen, &sp_path);
 
       Gdiplus::StringFormat ctr_fmt;
@@ -452,47 +493,50 @@ void FullscreenDockOverlay::Render() {
       ctr_fmt.SetLineAlignment(Gdiplus::StringAlignmentCenter);
       const std::wstring rate_str = FormatRateLabel(state_.rate);
       g.DrawString(rate_str.c_str(), -1, &bold_small,
-                   Gdiplus::RectF(414.0f, 23.5f, 38.0f, 19.0f), &ctr_fmt,
+                   Gdiplus::RectF(kSpeedX, 32.0f, kSpeedW, 24.0f), &ctr_fmt,
                    &text_white);
     }
 
     // Quick Settings (tune icon)
-    drawHoverBg(HitZone::kQuickSettings, 458.0f, 22.0f, 22.0f, 22.0f);
+    drawHoverBg(HitZone::kQuickSettings, kTuneX, kRow2Y, kBtnSize, kBtnSize);
     {
+      const float cx = kTuneX + 14.0f;
+      const float cy = kRow2CenterY;
       Gdiplus::Pen tp(state_.quick_settings_open
                           ? Gdiplus::Color(240, 229, 9, 20)
                           : Gdiplus::Color(225, 240, 240, 245),
-                      1.5f);
-      g.DrawLine(&tp, 463.0f, 28.5f, 475.0f, 28.5f);
-      g.DrawLine(&tp, 463.0f, 33.0f, 475.0f, 33.0f);
-      g.DrawLine(&tp, 463.0f, 37.5f, 475.0f, 37.5f);
+                      1.8f);
+      g.DrawLine(&tp, cx - 7.5f, cy - 5.5f, cx + 7.5f, cy - 5.5f);
+      g.DrawLine(&tp, cx - 7.5f, cy, cx + 7.5f, cy);
+      g.DrawLine(&tp, cx - 7.5f, cy + 5.5f, cx + 7.5f, cy + 5.5f);
       g.FillEllipse(state_.quick_settings_open ? &red_brush : &white_brush,
-                    465.5f, 26.8f, 3.4f, 3.4f);
+                    cx - 4.5f, cy - 7.6f, 4.2f, 4.2f);
       g.FillEllipse(state_.quick_settings_open ? &red_brush : &white_brush,
-                    470.5f, 31.3f, 3.4f, 3.4f);
+                    cx + 1.5f, cy - 2.1f, 4.2f, 4.2f);
       g.FillEllipse(state_.quick_settings_open ? &red_brush : &white_brush,
-                    464.5f, 35.8f, 3.4f, 3.4f);
+                    cx - 5.5f, cy + 3.4f, 4.2f, 4.2f);
     }
 
     // Fullscreen Exit icon
-    drawHoverBg(HitZone::kExitFullscreen, 485.0f, 22.0f, 22.0f, 22.0f);
+    drawHoverBg(HitZone::kExitFullscreen, kExitX, kRow2Y, kBtnSize, kBtnSize);
     {
+      const float cx = kExitX + 14.0f;
+      const float cy = kRow2CenterY;
       Gdiplus::Pen fp(hover_zone_ == HitZone::kExitFullscreen
                           ? Gdiplus::Color(255, 255, 70, 82)
                           : Gdiplus::Color(240, 229, 9, 20),
-                      1.6f);
-      // 4 inward corners
-      g.DrawLine(&fp, 490.0f, 30.5f, 493.5f, 30.5f);
-      g.DrawLine(&fp, 493.5f, 27.0f, 493.5f, 30.5f);
+                      1.9f);
+      g.DrawLine(&fp, cx - 7.5f, cy - 3.0f, cx - 3.0f, cy - 3.0f);
+      g.DrawLine(&fp, cx - 3.0f, cy - 7.5f, cx - 3.0f, cy - 3.0f);
 
-      g.DrawLine(&fp, 498.5f, 27.0f, 498.5f, 30.5f);
-      g.DrawLine(&fp, 498.5f, 30.5f, 502.0f, 30.5f);
+      g.DrawLine(&fp, cx + 3.0f, cy - 7.5f, cx + 3.0f, cy - 3.0f);
+      g.DrawLine(&fp, cx + 3.0f, cy - 3.0f, cx + 7.5f, cy - 3.0f);
 
-      g.DrawLine(&fp, 490.0f, 35.5f, 493.5f, 35.5f);
-      g.DrawLine(&fp, 493.5f, 35.5f, 493.5f, 39.0f);
+      g.DrawLine(&fp, cx - 7.5f, cy + 3.0f, cx - 3.0f, cy + 3.0f);
+      g.DrawLine(&fp, cx - 3.0f, cy + 3.0f, cx - 3.0f, cy + 7.5f);
 
-      g.DrawLine(&fp, 498.5f, 35.5f, 502.0f, 35.5f);
-      g.DrawLine(&fp, 498.5f, 35.5f, 498.5f, 39.0f);
+      g.DrawLine(&fp, cx + 3.0f, cy + 3.0f, cx + 7.5f, cy + 3.0f);
+      g.DrawLine(&fp, cx + 3.0f, cy + 3.0f, cx + 3.0f, cy + 7.5f);
     }
   }
 

@@ -152,7 +152,7 @@ class _VideoStageState extends State<VideoStage> {
             Positioned(
               left: 36,
               right: 36,
-              bottom: (isFullscreen && controller.isHudVisible) ? 68 : 26,
+              bottom: (isFullscreen && controller.isHudVisible) ? 80 : 26,
               child: IgnorePointer(
                 child: Center(
                   child: Container(
