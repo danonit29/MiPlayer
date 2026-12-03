@@ -1,30 +1,30 @@
 # MiPlayer
 
-**MiPlayer** là trình phát đa phương tiện hiện đại dành cho **Windows**, kết hợp giao diện **Flutter Desktop**, lớp điều phối an toàn bằng **Rust (`miplayer_core.dll`)** và lõi giải mã **LibVLC (`3.0.18 Vetinari`)** với bề mặt video **Direct3D 11 (`HWND`) zero-copy** cho khả năng phát mượt video 4K HDR10+.
+**MiPlayer** is a modern multimedia player for **Windows**, combining a **Flutter Desktop** UI, a safe **Rust Control Plane (`miplayer_core.dll`)**, and the **LibVLC (`3.0.18 Vetinari`)** decoding engine with a **Direct3D 11 (`HWND`) zero-copy** video surface for smooth 4K HDR10+ playback.
 
 ---
 
-## Tính năng nổi bật
+## Key Features
 
-- **Phát 4K HDR10+ mượt mà (Zero-Copy D3D11)**: Video được render trực tiếp lên cửa sổ con Win32 `MIPLAYER_D3D11_VIDEO_SURFACE` qua LibVLC, không copy pixel qua CPU.
-- **Chế độ Toàn màn hình (Fullscreen) chuẩn điện ảnh**:
-  - Phủ kín hoàn toàn màn hình (`1920x1080`, che thanh Taskbar Windows) và tự nhường Z-order khi chuyển cửa sổ (`Alt+Tab`).
-  - Thanh điều khiển nổi **`WS_EX_LAYERED` (`740 × 64 px`)** trong suốt mờ nhẹ trên nền video/phụ đề, tự động ẩn sau **1 giây** khi không rê chuột và hiện lại khi di chuyển chuột.
-- **Điều khiển & Phím tắt trực quan**:
-  - `←` / `→`: Tua lùi / tới 10 giây (`Shift + ←/→`: 30 giây).
-  - `↑` / `↓`: Tăng / giảm âm lượng (`0% – 200%`).
-  - `Space`: Phát / Tạm dừng.
-  - `F` / `F11` / `Esc`: Bật / Thoát Toàn màn hình.
-  - `M`: Tắt / Bật tiếng.
-  - `T`: Chế độ Rạp chiếu (Theater).
-  - `A`: Đánh dấu lặp đoạn `A-B`.
-- **Quản lý danh sách phát & Phụ đề**:
-  - Hỗ trợ kéo-thả file media, playlist `.m3u` / `.m3u8`, phụ đề `.srt` / `.ass` / `.ssa` / `.vtt`.
-  - Quick Settings điều chỉnh tốc độ phát (`0.5x – 2.0x`), tỷ lệ khung hình, Equalizer, độ sáng/tương phản/bão hòa/gamma, chọn track âm thanh & phụ đề.
+- **Smooth 4K HDR10+ Playback (Zero-Copy D3D11)**: Video renders directly onto the native Win32 child window `MIPLAYER_D3D11_VIDEO_SURFACE` via LibVLC without copying pixels through the CPU.
+- **Cinema-Grade Fullscreen Mode**:
+  - Covers the entire display (`1920x1080`, including the Windows Taskbar) and automatically yields Z-order when switching windows (`Alt+Tab`).
+  - Features a translucent **`WS_EX_LAYERED` (`740 × 64 px`)** floating control dock rendered over live video and subtitles, auto-hiding after **1 second** of mouse inactivity and reappearing on pointer movement.
+- **Intuitive Controls & Shortcuts**:
+  - `←` / `→`: Seek backward / forward 10 seconds (`Shift + ←/→`: 30 seconds).
+  - `↑` / `↓`: Volume up / down (`0% – 200%`).
+  - `Space`: Play / Pause.
+  - `F` / `F11` / `Esc`: Toggle / Exit Fullscreen.
+  - `M`: Mute / Unmute.
+  - `T`: Theater Mode.
+  - `A`: Cycle `A-B` repeat.
+- **Playlist & Subtitle Management**:
+  - Supports drag-and-drop for media files, `.m3u` / `.m3u8` playlists, and `.srt` / `.ass` / `.ssa` / `.vtt` subtitles.
+  - Quick Settings flyout for playback speed (`0.5x – 2.0x`), aspect ratio, Equalizer presets, brightness/contrast/saturation/gamma adjustments, and audio/subtitle track selection.
 
 ---
 
-## Kiến trúc hệ thống
+## Architecture
 
 ```text
 Flutter UI (Dart)  <-- FFI (C ABI) -->  Rust Control Plane (miplayer_core.dll)  -->  LibVLC Engine
@@ -34,43 +34,43 @@ Flutter UI (Dart)  <-- FFI (C ABI) -->  Rust Control Plane (miplayer_core.dll)  
                                                         └── MIPLAYER_FS_LAYERED_DOCK (WS_EX_LAYERED GDI+)
 ```
 
-### Cấu trúc thư mục chính
-- `src/rust/miplayer-core/`: Rust Control Plane biên dịch ra `miplayer_core.dll`, quản lý vòng đời player, snapshot FFI, playlist và parser phụ đề an toàn.
-- `src/frontend_flutter/miplayer_flutter/`: Ứng dụng Flutter Desktop (Dart + Win32 C++ runner):
-  - `lib/controllers/player_controller.dart`: Điều phối trạng thái phát, HUD auto-hide, phím tắt và giao tiếp FFI/Host.
-  - `lib/ui/`: Giao diện chính (`player_shell.dart`, `video_stage.dart`, `cinema_controls.dart`, `playlist_sidebar.dart`, `title_bar.dart`).
-  - `windows/runner/miplayer_host_bridge.cpp`: Cầu nối Win32 (D3D11 child HWND, `SetWindowRgn`, fullscreen, drag-drop, hộp thoại chọn file).
-  - `windows/runner/fullscreen_dock_overlay.cpp`: Thanh điều khiển Toàn màn hình `WS_EX_LAYERED` vẽ bằng GDI+.
+### Repository Structure
+- `src/rust/miplayer-core/`: Rust Control Plane compiled to `miplayer_core.dll`, managing player lifecycle, FFI snapshots, playlists, and safe subtitle parsing.
+- `src/frontend_flutter/miplayer_flutter/`: Flutter Desktop application (Dart + Win32 C++ runner):
+  - `lib/controllers/player_controller.dart`: Coordinates playback state, HUD auto-hide, keyboard shortcuts, and FFI/Host communication.
+  - `lib/ui/`: Main UI components (`player_shell.dart`, `video_stage.dart`, `cinema_controls.dart`, `playlist_sidebar.dart`, `title_bar.dart`).
+  - `windows/runner/miplayer_host_bridge.cpp`: Win32 host bridge (D3D11 child HWND, `SetWindowRgn`, fullscreen, drag-drop, native file dialogs).
+  - `windows/runner/fullscreen_dock_overlay.cpp`: GDI+ `WS_EX_LAYERED` translucent fullscreen control dock.
 
 ---
 
-## Hướng dẫn Build & Chạy (Windows)
+## Build & Run (Windows)
 
-### Yêu cầu môi trường
-- **Flutter SDK** (hỗ trợ Windows Desktop)
+### Prerequisites
+- **Flutter SDK** (Windows Desktop enabled)
 - **Rust toolchain** (`cargo`, `rustc`)
 - **Visual Studio Build Tools / CMake** (Desktop development with C++)
 
-### Các bước build
+### Build Steps
 1. **Build Rust Control Plane**:
    ```powershell
    cargo build --release -p miplayer-core
    ```
-2. **Kiểm tra & Chạy test Flutter**:
+2. **Analyze & Run Flutter Tests**:
    ```powershell
    cd src/frontend_flutter/miplayer_flutter
    flutter analyze --no-pub
    flutter test --no-pub
    ```
-3. **Build bản Windows Release**:
+3. **Build Windows Release**:
    ```powershell
    flutter build windows --release
    ```
-   File thực thi sau khi build nằm tại:
+   The compiled executable is output at:
    `src/frontend_flutter/miplayer_flutter/build/windows/x64/runner/Release/miplayer_flutter.exe`
 
 ---
 
-## Giấy phép (License)
+## License
 
-Dự án sử dụng lõi **LibVLC** (LGPLv2+ / GPLv2+). Vui lòng xem chi tiết trong file `COPYING` và `COPYING.LIB`.
+This project uses the **LibVLC** engine (LGPLv2+ / GPLv2+). See `COPYING` and `COPYING.LIB` for details.
